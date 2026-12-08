@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOVETAIL — Overlapping Word-Bridge Joinery</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="stage" aria-label="DOVETAIL word game">
+  <!-- Header -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⌁</span>
+      <span class="brand-name">DOVETAIL</span>
+      <span class="brand-tag">word-bridge joinery</span>
+    </div>
+    <div class="bridge-id" id="bridgeId">BRIDGE 1 OF 5 · FIRST CUT</div>
+    <div class="top-stats">
+      <span class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="scoreVal">0</span></span>
+      <span class="stat"><span class="stat-label">STARS</span><span class="stat-value" id="starsVal">0 / 15</span></span>
+      <button class="icon-btn" id="soundBtn" title="Sound on/off (S)">♪</button>
+      <button class="icon-btn" id="helpBtn" title="How to play (H)">?</button>
+    </div>
+  </header>
+
+  <!-- Rail meter -->
+  <div id="railRow">
+    <div class="rail-label">RAIL</div>
+    <div id="railMeter" title="Rail slots used vs budget"><div id="railFill"></div><div id="railPar"></div></div>
+    <div id="railText">0 / 9 · PAR 7</div>
+    <div id="sideBadge" title="Which end you are building from">BUILDING ◀ LEFT</div>
+  </div>
+
+  <!-- Workbench: the tile ribbon -->
+  <div id="bench">
+    <div id="anchorLeft" class="anchor-tag">LEFT ANCHOR</div>
+    <div id="anchorRight" class="anchor-tag">RIGHT ANCHOR</div>
+    <div id="ribbon"></div>
+    <div id="gapNote"></div>
+  </div>
+
+  <!-- Candidate / feedback -->
+  <div id="candidateRow">
+    <div id="candidateBox">
+      <div id="candidateWord" class="candidate-word"></div>
+      <div id="candidateHint" class="candidate-hint">Type a word that starts with the tail of the left end…</div>
+    </div>
+    <div id="feedback" class="feedback" role="status"></div>
+  </div>
+
+  <!-- On-screen keyboard -->
+  <div id="keyboard" aria-label="On-screen keyboard"></div>
+
+  <!-- Footer: controls + joint legend -->
+  <footer id="footer">
+    <div class="controls">
+      <button class="ctl-btn" id="hintBtn">HINT <kbd>H</kbd></button>
+      <button class="ctl-btn" id="undoBtn">UNDO <kbd>Z</kbd></button>
+      <button class="ctl-btn" id="flipBtn">FLIP SIDE <kbd>Tab</kbd></button>
+      <button class="ctl-btn" id="howBtn">HOW TO PLAY <kbd>?</kbd></button>
+    </div>
+    <div class="joint-legend" title="Deeper overlaps save rail slots and pay more">
+      <span class="legend-item"><i class="swatch sw-2"></i>2-LETTER DOVETAIL ×2</span>
+      <span class="legend-item"><i class="swatch sw-3"></i>3-LETTER MASTER JOINT ×3</span>
+      <span class="legend-item"><i class="swatch sw-4"></i>4-LETTER FLUSH JOINT ×5</span>
+      <span class="legend-item"><i class="swatch sw-lock"></i>DOUBLE-LOCK +100</span>
+    </div>
+    <div class="keys-legend">TYPE word · ENTER lock · TAB flip side · Z undo · H hint</div>
+  </footer>
+
+  <!-- How-To-Play overlay -->
+  <div id="howto" class="overlay" hidden>
+    <div class="panel howto-panel">
+      <div class="howto-kicker">A WORD GAME ABOUT JOINERY</div>
+      <h1 class="howto-title">DOVETAIL</h1>
+      <p class="howto-sub">Slide words together so their letters <b>overlap and fuse</b> — bridge the Left Anchor to the Right Anchor inside the brass rail.</p>
+      <div class="howto-example" aria-label="Joinery example">
+        <div class="ex-row">
+          <div class="ex-word"><span class="ex-tile">C</span><span class="ex-tile">R</span><span class="ex-tile joint">O</span><span class="ex-tile joint">W</span><span class="ex-tile joint">N</span></div>
+          <div class="ex-plus">+</div>
+          <div class="ex-word"><span class="ex-tile joint">O</span><span class="ex-tile joint">W</span><span class="ex-tile joint">N</span><span class="ex-tile">E</span><span class="ex-tile">R</span></div>
+          <div class="ex-arrow">→</div>
+          <div class="ex-word"><span class="ex-tile">C</span><span class="ex-tile">R</span><span class="ex-tile joint big">O</span><span class="ex-tile joint big">W</span><span class="ex-tile joint big">N</span><span class="ex-tile">E</span><span class="ex-tile">R</span></div>
+        </div>
+        <div class="ex-caption">CROWN + OWNER → <b>3-LETTER MASTER JOINT</b> · saves 3 rail slots · ×3 points</div>
+      </div>
+      <ul class="howto-rules">
+        <li><b>1 · OVERLAP TO JOIN.</b> A word locks on when it starts with the last 2+ letters of the chain end. Deeper overlap = more points, fewer slots.</li>
+        <li><b>2 · MIND THE RAIL.</b> The whole bridge must fit the rail budget. Beat Par for 3 stars.</li>
+        <li><b>3 · DOUBLE-LOCK.</b> One word that joins both ends at once pays +100 and finishes the bridge.</li>
+      </ul>
+      <div class="howto-controls">
+        <span><b>KEYBOARD</b> — type letters · <b>Enter</b> lock · <b>Tab</b> flip side · <b>Z</b> undo · <b>H</b> hint</span>
+        <span><b>MOUSE</b> — click keys · click a brass joint to undo back to it</span>
+      </div>
+      <button class="big-btn" id="playBtn">PLAY THE BENCH</button>
+    </div>
+  </div>
+
+  <!-- Bridge-complete banner -->
+  <div id="bridgeDone" class="overlay" hidden>
+    <div class="panel done-panel">
+      <div class="done-kicker" id="doneKicker">BRIDGE COMPLETE</div>
+      <div class="done-stars" id="doneStars">★★★</div>
+      <div class="done-line" id="doneLine">13 slots · Par 13 · +320 pts</div>
+      <div class="done-sub" id="doneSub">Next bridge in a moment — or press Enter.</div>
+    </div>
+  </div>
+
+  <!-- Run-complete ledger -->
+  <div id="ledger" class="overlay" hidden>
+    <div class="panel ledger-panel">
+      <div class="ledger-kicker">WORKSHOP LEDGER · BENCH COMPLETE</div>
+      <div class="ledger-rank" id="ledgerRank">MASTER JOINER</div>
+      <div class="ledger-totals"><span id="ledgerScore">0 PTS</span><span class="dot">·</span><span id="ledgerStars">15 / 15 ★</span><span class="dot">·</span><span id="ledgerSaved">0 SLOTS FUSED · 0 UNDER RAIL</span></div>
+      <div id="ledgerRows"></div>
+      <div class="ledger-actions">
+        <button class="big-btn" id="newBenchBtn">NEW BENCH</button>
+        <button class="big-btn ghost" id="replayBtn">REPLAY THIS BENCH</button>
+      </div>
+    </div>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

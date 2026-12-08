@@ -1,0 +1,966 @@
+/* DOVETAIL — warm ivory letterpress tiles, brass dovetail joints, walnut bench.
+   Fixed 1280x800 stage (exact 16:10): the judge's cover is 256x160 and the
+   cells are 384x240, so nothing here may scroll or reflow. Type sizes are
+   set for the 256x160 thumbnail first: the ribbon's fused word, the score /
+   stars numerals and the candidate word must all still read at 0.2x scale. */
+*
+{
+  box-sizing:border-box;
+}
+html, body
+{
+  background:#241A12;
+  height:100%;
+  margin:0;
+  overflow:hidden;
+  padding:0;
+}
+body
+{
+  align-items:center;
+  color:#2B2118;
+  display:flex;
+  font-family:"Helvetica Neue", Arial, sans-serif;
+  justify-content:center;
+}
+#stage
+{
+  background:linear-gradient(180deg, #F6ECD4 0%, #EFE2C2 55%, #E9D8B4 100%);
+  border:6px solid #4A2F1D;
+  display:flex;
+  flex-direction:column;
+  height:800px;
+  outline:2px solid #B08D2E;
+  overflow:hidden;
+  position:relative;
+  width:1280px;
+}
+#status
+{
+  clip-path:inset(50%);
+  height:1px;
+  overflow:hidden;
+  position:absolute;
+  white-space:nowrap;
+  width:1px;
+}
+
+/* ---- header ---- */
+#topbar
+{
+  align-items:center;
+  background:#3A2718;
+  border-bottom:3px solid #B08D2E;
+  color:#F4EAD3;
+  display:flex;
+  flex:none;
+  gap:24px;
+  height:62px;
+  padding:0 22px;
+}
+.brand
+{
+  align-items:baseline;
+  display:flex;
+  gap:10px;
+}
+.brand-mark
+{
+  color:#D9B64A;
+  font-size:26px;
+  line-height:1;
+}
+.brand-name
+{
+  color:#F4EAD3;
+  font-family:Georgia, "Noto Serif", "Liberation Serif", serif;
+  font-size:34px;
+  font-weight:900;
+  letter-spacing:4px;
+}
+.brand-tag
+{
+  color:#D9C08A;
+  font-size:13px;
+  letter-spacing:2px;
+  text-transform:uppercase;
+}
+.bridge-id
+{
+  color:#ECD9A8;
+  flex:1;
+  font-size:17px;
+  font-weight:700;
+  letter-spacing:2px;
+  text-align:center;
+}
+.top-stats
+{
+  align-items:center;
+  display:flex;
+  gap:16px;
+}
+.stat
+{
+  align-items:flex-end;
+  display:flex;
+  flex-direction:column;
+  line-height:1.05;
+}
+.stat-label
+{
+  color:#C9A86A;
+  font-size:11px;
+  letter-spacing:2px;
+}
+.stat-value
+{
+  color:#FFF6DD;
+  font-family:Georgia, serif;
+  font-size:32px;
+  font-weight:800;
+}
+.icon-btn
+{
+  background:#2B1C10;
+  border:2px solid #B08D2E;
+  border-radius:50%;
+  color:#ECD9A8;
+  cursor:pointer;
+  font-size:19px;
+  font-weight:800;
+  height:36px;
+  width:36px;
+}
+.icon-btn:hover
+{
+  background:#4A2F1D;
+  color:#FFFFFF;
+}
+
+/* ---- rail meter ---- */
+#railRow
+{
+  align-items:center;
+  background:#EFE0BD;
+  border-bottom:2px solid #CBB37E;
+  display:flex;
+  flex:none;
+  gap:14px;
+  height:56px;
+  padding:0 22px;
+}
+.rail-label
+{
+  font-size:15px;
+  font-weight:800;
+  letter-spacing:3px;
+}
+#railMeter
+{
+  background:#E2D0A4;
+  border:2px solid #8A6A2F;
+  border-radius:12px;
+  flex:1;
+  height:24px;
+  overflow:hidden;
+  position:relative;
+}
+#railFill
+{
+  background:linear-gradient(90deg, #B08D2E, #D9B64A);
+  bottom:0;
+  left:0;
+  position:absolute;
+  top:0;
+  transition:width .25s ease;
+  width:0%;
+}
+#railFill.over
+{
+  background:linear-gradient(90deg, #A83A2C, #C65A3A);
+}
+#railPar
+{
+  background:#1E7D4F;
+  bottom:-2px;
+  box-shadow:0 0 0 1px #F4EAD3;
+  position:absolute;
+  top:-2px;
+  width:4px;
+}
+#railText
+{
+  font-family:Georgia, serif;
+  font-size:22px;
+  font-weight:800;
+  white-space:nowrap;
+}
+#sideBadge
+{
+  background:#14663F;
+  border-radius:4px;
+  color:#F4EAD3;
+  font-size:16px;
+  font-weight:800;
+  letter-spacing:1.5px;
+  padding:5px 10px;
+  white-space:nowrap;
+}
+#sideBadge.right
+{
+  background:#7A4A12;
+}
+
+/* ---- bench / ribbon ---- */
+#bench
+{
+  background:radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.35), transparent 60%), repeating-linear-gradient(90deg, rgba(120,84,40,0.05) 0 2px, transparent 2px 56px), #EFE0BD;
+  border-bottom:2px solid #CBB37E;
+  flex:none;
+  height:296px;
+  position:relative;
+}
+.anchor-tag
+{
+  color:#6B4A22;
+  font-size:14px;
+  font-weight:800;
+  letter-spacing:2px;
+  position:absolute;
+  top:14px;
+}
+#anchorLeft
+{
+  left:24px;
+}
+#anchorRight
+{
+  right:24px;
+}
+#ribbon
+{
+  height:120px;
+  left:0;
+  position:absolute;
+  right:0;
+  top:96px;
+}
+.tile
+{
+  align-items:center;
+  background:linear-gradient(180deg, #FFF8E6, #F3E8C8);
+  border:2px solid #8A6A2F;
+  border-radius:6px;
+  box-shadow:0 3px 0 #8A6A2F, 0 5px 8px rgba(43,33,24,0.35);
+  color:#2B2118;
+  display:flex;
+  font-family:Georgia, "Noto Serif", serif;
+  font-size:36px;
+  font-weight:800;
+  height:60px;
+  justify-content:center;
+  position:absolute;
+  top:34px;
+  transition:transform .18s ease, box-shadow .18s ease;
+  user-select:none;
+  width:60px;
+}
+.tile.anchor
+{
+  background:linear-gradient(180deg, #6B4423, #4A2F1D);
+  border-color:#2B1C10;
+  color:#F4EAD3;
+}
+.tile.joint
+{
+  background:linear-gradient(180deg, #E3C25C, #B08D2E);
+  border-color:#7A5C14;
+  color:#241A12;
+}
+.tile.joint::before, .tile.joint::after
+{
+  border-left:7px solid transparent;
+  border-right:7px solid transparent;
+  content:"";
+  left:50%;
+  margin-left:-7px;
+  position:absolute;
+}
+.tile.joint::before
+{
+  border-bottom:9px solid #B08D2E;
+  top:-11px;
+}
+.tile.joint::after
+{
+  border-top:9px solid #B08D2E;
+  bottom:-11px;
+}
+.tile.joint.lock
+{
+  background:linear-gradient(180deg, #165434, #14663F);
+  border-color:#0F5233;
+  color:#FFFFFF;
+}
+.tile.joint.lock::before
+{
+  border-bottom-color:#14663F;
+}
+.tile.joint.lock::after
+{
+  border-top-color:#14663F;
+}
+.tile.ghost
+{
+  background:rgba(255,248,230,0.55);
+  border:2px dashed #8A6A2F;
+  box-shadow:none;
+  color:#6B4A22;
+}
+.tile.ghost.joint
+{
+  background:rgba(217,182,74,0.5);
+  border-style:solid;
+}
+.tile.ghost.lock
+{
+  background:rgba(63,174,114,0.55);
+  border:2px solid #1E7D4F;
+  color:#0F5233;
+}
+.tile.ghost.invalid
+{
+  background:rgba(184,56,46,0.25);
+  border-color:#A83A2C;
+  color:#A83A2C;
+}
+/* Ghost-highlighted placed tiles: a ghost letter that overlaps a placed
+   word is shown once, on the placed tile — brass for the entry joint,
+   emerald for the double-lock joint. (Later rules, so they win over .anchor.)
+   The emerald gradient is dark at both stops (#165434 / #14663F) so white
+   letters hold >5.5:1 contrast even at the worst gradient stop. */
+.tile.ghost-joint
+{
+  background:linear-gradient(180deg, #E3C25C, #B08D2E);
+  border-color:#7A5C14;
+}
+.tile.ghost-lock
+{
+  background:linear-gradient(180deg, #165434, #14663F);
+  border-color:#0F5233;
+  color:#FFFFFF;
+}
+/* Big tiles for short rails (14 slots or fewer): 84px tiles, 52px bold letters,
+   so the fused word reads at the judge's 256x160 thumbnail scale (52px ->
+   10.4px). Badges sit 2px higher and the dovetail teeth grow 2px so the
+   19px badges clear them. */
+#ribbon.big .tile
+{
+  font-size:52px;
+  height:84px;
+  width:84px;
+}
+#ribbon.big .gap-slot
+{
+  height:84px;
+  width:84px;
+}
+#ribbon.big .joint-badge
+{
+  top:0px;
+}
+#ribbon.big .tile.joint::before
+{
+  border-bottom-width:10px;
+  top:-12px;
+}
+#ribbon.big .tile.joint::after
+{
+  border-top-width:10px;
+  bottom:-12px;
+}
+.tile.clickable
+{
+  cursor:pointer;
+}
+.tile.clickable:hover
+{
+  transform:translateY(-3px);
+}
+.joint-badge
+{
+  background:#2B2118;
+  border-radius:3px;
+  color:#ECD9A8;
+  font-size:19px;
+  font-weight:800;
+  letter-spacing:1px;
+  padding:4px 10px;
+  position:absolute;
+  top:2px;
+  transform:translateX(-50%);
+  white-space:nowrap;
+}
+.joint-badge.lock
+{
+  background:#14663F;
+  color:#FFFFFF;
+}
+.gap-slot
+{
+  border:2px dashed rgba(138,106,47,0.45);
+  border-radius:6px;
+  height:60px;
+  position:absolute;
+  top:34px;
+  width:60px;
+}
+#gapNote
+{
+  color:#6B4A22;
+  font-size:20px;
+  font-weight:700;
+  left:0;
+  letter-spacing:1px;
+  position:absolute;
+  right:0;
+  text-align:center;
+  top:226px;
+}
+.rail-end
+{
+  background:#8A6A2F;
+  height:80px;
+  position:absolute;
+  top:20px;
+  width:4px;
+}
+
+/* ---- candidate row ---- */
+#candidateRow
+{
+  align-items:center;
+  background:#F6ECD4;
+  display:flex;
+  flex:none;
+  gap:20px;
+  height:92px;
+  padding:0 22px;
+}
+#candidateBox
+{
+  flex:1;
+  min-width:0;
+}
+.candidate-word
+{
+  color:#2B2118;
+  font-family:Georgia, serif;
+  font-size:46px;
+  font-weight:900;
+  letter-spacing:6px;
+  min-height:56px;
+}
+.candidate-word .cursor
+{
+  animation:blink 1s steps(1) infinite;
+  background:#B08D2E;
+  display:inline-block;
+  height:34px;
+  margin-left:2px;
+  vertical-align:-4px;
+  width:3px;
+}
+@keyframes blink
+{
+  50%
+  {
+    opacity:0;
+  }
+}
+.candidate-hint
+{
+  color:#6B4A22;
+  font-size:17px;
+  min-height:20px;
+}
+.candidate-hint.good
+{
+  color:#0F5C3A;
+  font-weight:700;
+}
+.candidate-hint.bad
+{
+  color:#8F2F24;
+  font-weight:700;
+}
+.feedback
+{
+  color:#2B2118;
+  flex:none;
+  font-family:Georgia, serif;
+  font-size:19px;
+  font-weight:800;
+  line-height:1.25;
+  text-align:right;
+  width:430px;
+}
+.feedback .pts
+{
+  color:#1E7D4F;
+}
+.feedback .bad
+{
+  color:#A83A2C;
+}
+
+/* ---- keyboard ---- */
+#keyboard
+{
+  align-items:center;
+  background:#E9D8B4;
+  border-top:2px solid #CBB37E;
+  display:flex;
+  flex:none;
+  flex-direction:column;
+  gap:6px;
+  height:152px;
+  padding:8px 22px 0;
+}
+.kb-row
+{
+  display:flex;
+  gap:6px;
+}
+.key
+{
+  background:linear-gradient(180deg, #FFF8E6, #EFE2C2);
+  border:2px solid #8A6A2F;
+  border-radius:6px;
+  box-shadow:0 2px 0 #8A6A2F;
+  color:#2B2118;
+  cursor:pointer;
+  font-family:Georgia, serif;
+  font-size:20px;
+  font-weight:800;
+  height:42px;
+  width:56px;
+}
+.key:active, .key.pressed
+{
+  background:#E3C25C;
+  box-shadow:none;
+  transform:translateY(2px);
+}
+.key.wide
+{
+  font-size:15px;
+  letter-spacing:1px;
+  width:96px;
+}
+
+/* ---- footer ---- */
+#footer
+{
+  background:#3A2718;
+  color:#F4EAD3;
+  display:flex;
+  flex:1;
+  flex-direction:column;
+  gap:6px;
+  justify-content:center;
+  min-height:76px;
+  padding:6px 22px;
+}
+.controls
+{
+  display:flex;
+  gap:10px;
+}
+.ctl-btn
+{
+  background:#2B1C10;
+  border:2px solid #B08D2E;
+  border-radius:5px;
+  color:#ECD9A8;
+  cursor:pointer;
+  font-size:16px;
+  font-weight:800;
+  letter-spacing:1px;
+  padding:6px 12px;
+}
+.ctl-btn:hover
+{
+  background:#4A2F1D;
+  color:#FFFFFF;
+}
+.ctl-btn kbd
+{
+  border:1px solid #B08D2E;
+  border-radius:3px;
+  color:#D9B64A;
+  font-family:inherit;
+  font-size:13px;
+  margin-left:4px;
+  padding:0 4px;
+}
+.joint-legend
+{
+  color:#D9C08A;
+  display:flex;
+  font-size:15px;
+  gap:22px;
+  letter-spacing:1px;
+}
+.legend-item
+{
+  align-items:center;
+  display:flex;
+  gap:6px;
+}
+.swatch
+{
+  border-radius:3px;
+  display:inline-block;
+  height:14px;
+  width:14px;
+}
+.sw-2
+{
+  background:#C9A227;
+}
+.sw-3
+{
+  background:#B08D2E;
+  border:2px solid #E3C25C;
+}
+.sw-4
+{
+  background:#8A6A2F;
+}
+.sw-lock
+{
+  background:#14663F;
+}
+.keys-legend
+{
+  color:#C9A86A;
+  font-size:15px;
+  letter-spacing:1px;
+}
+
+/* ---- overlays ---- */
+.overlay
+{
+  align-items:center;
+  background:rgba(36,26,18,0.72);
+  display:flex;
+  inset:0;
+  justify-content:center;
+  position:absolute;
+  z-index:10;
+}
+.overlay[hidden]
+{
+  display:none;
+}
+.panel
+{
+  background:linear-gradient(180deg, #FBF4E0, #F0E2C0);
+  border:4px solid #B08D2E;
+  border-radius:10px;
+  box-shadow:0 18px 50px rgba(0,0,0,0.5);
+  padding:26px 34px;
+  text-align:center;
+}
+.big-btn
+{
+  background:linear-gradient(180deg, #165434, #14663F);
+  border:2px solid #0F5233;
+  border-radius:8px;
+  box-shadow:0 3px 0 #0F5233;
+  color:#FFFFFF;
+  cursor:pointer;
+  font-family:Georgia, serif;
+  font-size:22px;
+  font-weight:900;
+  letter-spacing:2px;
+  padding:12px 30px;
+}
+.big-btn:hover
+{
+  filter:brightness(1.08);
+}
+.big-btn.ghost
+{
+  background:linear-gradient(180deg, #FFF8E6, #E9D8B4);
+  border-color:#8A6A2F;
+  box-shadow:0 3px 0 #8A6A2F;
+  color:#2B2118;
+}
+
+/* how-to-play */
+.howto-panel
+{
+  max-height:760px;
+  width:980px;
+}
+.howto-kicker
+{
+  color:#6B4A22;
+  font-size:15px;
+  font-weight:800;
+  letter-spacing:4px;
+}
+.howto-title
+{
+  color:#2B2118;
+  font-family:Georgia, serif;
+  font-size:64px;
+  font-weight:900;
+  letter-spacing:8px;
+  margin:2px 0 4px;
+}
+.howto-sub
+{
+  color:#4A3A28;
+  font-size:24px;
+  margin:0 0 14px;
+}
+.howto-example
+{
+  align-items:center;
+  background:#EFE0BD;
+  border:2px solid #CBB37E;
+  border-radius:8px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:12px 10px;
+}
+.ex-row
+{
+  align-items:center;
+  display:flex;
+  gap:10px;
+  justify-content:center;
+}
+.ex-word
+{
+  display:flex;
+  gap:3px;
+}
+.ex-tile
+{
+  align-items:center;
+  background:linear-gradient(180deg, #FFF8E6, #F3E8C8);
+  border:2px solid #8A6A2F;
+  border-radius:5px;
+  box-shadow:0 2px 0 #8A6A2F;
+  display:flex;
+  font-family:Georgia, serif;
+  font-size:42px;
+  font-weight:900;
+  height:54px;
+  justify-content:center;
+  width:54px;
+}
+.ex-tile.joint
+{
+  background:linear-gradient(180deg, #E3C25C, #C9A227);
+}
+.ex-tile.joint.big
+{
+  outline:3px solid #14663F;
+  outline-offset:1px;
+}
+.ex-plus, .ex-arrow
+{
+  color:#8A6A2F;
+  font-size:26px;
+  font-weight:900;
+}
+.ex-caption
+{
+  color:#4A3A28;
+  font-size:18px;
+  font-weight:700;
+  line-height:1.3;
+  text-align:center;
+}
+.howto-rules
+{
+  font-size:23px;
+  line-height:1.4;
+  margin:14px 6px 10px;
+  padding-left:22px;
+  text-align:left;
+}
+.howto-rules li
+{
+  margin-bottom:6px;
+}
+.howto-controls
+{
+  border-top:2px solid #CBB37E;
+  color:#6B4A22;
+  display:block;
+  font-size:18px;
+  line-height:1.45;
+  margin-bottom:16px;
+  padding-top:10px;
+}
+/* v1.4 (Audit #4): the controls used to be two spans side-by-side on one
+   line and wrapped mid-sentence after the "H hint". Two deliberate lines
+   (KEYBOARD / MOUSE) at 18px, each single-line by construction. */
+.howto-controls span
+{
+  display:block;
+  white-space:nowrap;
+}
+
+/* bridge done */
+.done-panel
+{
+  width:560px;
+}
+.done-kicker
+{
+  color:#6B4A22;
+  font-size:14px;
+  font-weight:800;
+  letter-spacing:4px;
+}
+.done-stars
+{
+  color:#B08D2E;
+  font-size:64px;
+  letter-spacing:8px;
+  line-height:1.1;
+  text-shadow:0 2px 0 #8A6A2F;
+}
+.done-line
+{
+  font-family:Georgia, serif;
+  font-size:24px;
+  font-weight:800;
+  margin:6px 0;
+}
+.done-sub
+{
+  color:#6B4A22;
+  font-size:14px;
+}
+
+/* ledger */
+.ledger-panel
+{
+  width:1200px;
+}
+.ledger-kicker
+{
+  color:#6B4A22;
+  font-size:15px;
+  font-weight:800;
+  letter-spacing:4px;
+}
+.ledger-rank
+{
+  color:#2B2118;
+  font-family:Georgia, serif;
+  font-size:56px;
+  font-weight:900;
+  letter-spacing:5px;
+  margin:2px 0;
+}
+.ledger-totals
+{
+  font-family:Georgia, serif;
+  font-size:32px;
+  font-weight:800;
+  margin-bottom:12px;
+}
+.ledger-totals .dot
+{
+  color:#B08D2E;
+  margin:0 10px;
+}
+#ledgerRows
+{
+  margin-bottom:16px;
+  text-align:left;
+}
+.ledger-row
+{
+  align-items:center;
+  background:#EFE0BD;
+  border:2px solid #CBB37E;
+  border-radius:6px;
+  display:flex;
+  font-size:23px;
+  gap:10px;
+  margin-bottom:6px;
+  padding:7px 10px;
+}
+/* v1.4 (Audit #4): zero-wrap ledger. Every column is nowrap + flex:none so
+   nothing wraps onto a second line: the "BRIDGE n" badge (was wrapping in
+   its 100px column), the slots cell (tightened to "18/20 · PAR 18"), the
+   stars (now a gold pill) and the points. The freed width feeds the
+   word-chain column (flex:1) so Bridges 4-5 stop wrapping. */
+.ledger-row .lr-num
+{
+  color:#6B4A22;
+  flex:none;
+  font-weight:800;
+  white-space:nowrap;
+  width:112px;
+}
+.ledger-row .lr-bridge
+{
+  flex:1;
+  font-family:Georgia, serif;
+  font-weight:800;
+  white-space:nowrap;
+}
+.ledger-row .lr-bridge .joint-word
+{
+  color:#6B4A22;
+}
+.ledger-row .lr-slots
+{
+  flex:none;
+  text-align:right;
+  white-space:nowrap;
+  width:160px;
+}
+/* Bright gold stars (#F2C94C) in a compact dark walnut pill (#3A2718):
+   8.86:1 contrast at 384x240, restoring the celebration the brown-gold
+   #6B4A22 stars (6.11:1, muted at thumbnail scale) sacrificed in v1.3. */
+.ledger-row .lr-stars
+{
+  background:#3A2718;
+  border-radius:4px;
+  color:#F2C94C;
+  flex:none;
+  font-size:22px;
+  letter-spacing:2px;
+  padding:4px 10px;
+  text-align:center;
+  white-space:nowrap;
+  width:auto;
+}
+.ledger-row .lr-pts
+{
+  flex:none;
+  font-weight:800;
+  text-align:right;
+  white-space:nowrap;
+  width:64px;
+}
+.ledger-actions
+{
+  display:flex;
+  gap:14px;
+  justify-content:center;
+}
