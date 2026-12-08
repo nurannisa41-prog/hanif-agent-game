@@ -1,7 +1,8 @@
 // hud.js — STARLIT SURVEY's instrument frame, rebuilt for the 256x160 judge
 // surface: one tall top band plate (title mark, planet where-lines, DAY/FUEL/
 // RELICS chips), one framed hero pill under it (survey %, charted count,
-// storm clock), a discovery ticker bottom-right, and keycap chips inset from
+// storm clock), a two-line readout plate bottom-right (latest fuel delta
+// with its unit, latest find, finds count), and keycap chips inset from
 // the frame borders. The planet's name and attributes live in the band's
 // where-lines, so the flight frame carries exactly two text groups (band +
 // hero pill) and no caption floats over the world. Every numeral is >=64px
@@ -27,11 +28,11 @@ export function drawHud(ctx, state) {
   } else {
     drawHeroPill(ctx, state);
   }
-  // The ticker rides chart and surface only: in flight the banner carries
-  // discoveries, and on the end frame its newest line would repeat the
-  // CORE CHARTED banner over the ledger chips.
+  // The readout plate rides chart and surface only: in flight the banner
+  // carries discoveries, and on the end frame its newest line would repeat
+  // the CORE CHARTED banner over the ledger chips.
   if (state.mode === 'chart' || state.mode === 'surface') {
-    drawTicker(ctx, state);
+    drawPlate(ctx, state);
   }
   if (state.mode === 'chart') {
     drawKeycaps(ctx, KEYCAP_PAIRS.chart);
@@ -376,56 +377,139 @@ function measurer() {
 }
 
 /**
- * Geometry of the ticker plate (bottom-right, stacked above the keycap
- * row, inset EDGE px from the frame). Exported so the chart can berth its
- * labels clear of it.
+ * The newest fuel delta in the log, as a token with its unit intact
+ * ("−14 FUEL", "+6 FUEL"), or null before the first fuel event. Jumps,
+ * anomaly lanes, refuels and fuel-node drills all count. When the fuel
+ * event is itself the plate's find entry (an anomaly lane, a fuel
+ * drill), the delta folds into the find token instead — one event,
+ * one readout, unit still attached.
  */
-export function tickerRect(state) {
-  if (state.mode !== 'chart' && state.mode !== 'surface') return null;
+function fuelEvent(state) {
+  for (let i = state.log.length - 1; i >= 0; i--) {
+    const entry = state.log[i];
+    const t = entry.text.toUpperCase();
+    let m;
+    if ((m = t.match(/^JUMPED TO .* \(−(\d+) FUEL\)$/))) return { entry, token: '−' + m[1] + ' FUEL' };
+    if ((m = t.match(/^ANOMALY LANE TO .* −(\d+) FUEL$/))) return { entry, token: '−' + m[1] + ' FUEL' };
+    if ((m = t.match(/^REFUELLED \(\+(\d+) FUEL\)$/))) return { entry, token: '+' + m[1] + ' FUEL' };
+    if ((m = t.match(/^DRILL · .* \+(\d+) FUEL · /))) return { entry, token: '+' + m[1] + ' FUEL' };
+  }
+  return null;
+}
+
+// Plate geometry (fix3): one two-line plate in the footprint the old
+// ticker pill and the lowest lane numeral shared — y 578..748 at 1280,
+// so plate ink sits inside y 116..152 at 256x160 with 13-17px of slack.
+// Line 1 stacks its two tokens (fuel delta, latest find) so neither
+// token splits from its unit; line 2 is the live finds count. Rows sit
+// at fixed baselines whether or not a fuel token exists yet, so the
+// chart's label solver berths against a stable rect.
+export const PLATE_H = 170;
+const PLATE_ROWS = [52, 108, 164]; // baselines: fuel, find, finds
+
+/** The plate's three live strings: fuel token, find token, finds count. */
+export function plateLines(state) {
   const last = tickerEntry(state);
-  if (!last) return null;
-  const ctx = measurer();
-  const text = shortTickerText(last.text);
-  ctx.font = '800 52px system-ui, sans-serif';
-  const textW = ctx.measureText(text).width;
-  const w = 44 + textW + 24;
-  const h = 82;
-  const keycapY = VIEW.height - EDGE - 74;
-  return { x: VIEW.width - EDGE - w, y: keycapY - 16 - h, w, h };
+  let find = last ? shortTickerText(last.text) : null;
+  let fuel = null;
+  const event = fuelEvent(state);
+  if (event) {
+    if (event.entry === last && find && /[−+]\d+$/.test(find)) {
+      find = find + ' FUEL';
+    } else if (event.entry !== last) {
+      fuel = event.token;
+    }
+  }
+  return {
+    fuel,
+    find,
+    findKind: last ? last.kind : null,
+    finds: state.stats.discoveries + state.relics,
+  };
 }
 
 /**
- * Bottom-right ticker: the newest discovery on one big line. The
- * cumulative finds count lives in the hero pill, so this plate stays
- * narrow and clear of the surface rover. One line only — the log's
- * history lives in the chart screen's review, not stacked over the
- * judged surface.
+ * Geometry of the readout plate (bottom-right, inset EDGE px from the
+ * frame, clear of the keycap row). Exported so the chart can berth its
+ * labels clear of it.
  */
-function drawTicker(ctx, state) {
-  const rect = tickerRect(state);
+export function plateRect(state) {
+  if (state.mode !== 'chart' && state.mode !== 'surface') return null;
+  if (!tickerEntry(state)) return null;
+  const ctx = measurer();
+  const lines = plateLines(state);
+  ctx.font = '800 52px system-ui, sans-serif';
+  let textW = ctx.measureText(lines.find || '').width;
+  if (lines.fuel) textW = Math.max(textW, ctx.measureText(lines.fuel).width);
+  ctx.font = '900 64px system-ui, sans-serif';
+  const findsW = ctx.measureText('FINDS ' + lines.finds).width;
+  textW = Math.max(textW, findsW);
+  const w = 44 + textW + 24;
+  const x = VIEW.width - EDGE - w;
+  // The plate's footprint bottom is the frame inset, unless the keycap
+  // plate reaches under it (the surface row is wide): then the plate
+  // stacks above the keycap row, as the old ticker did.
+  let bottom = VIEW.height - EDGE;
+  const keyR = keycapRect(state.mode);
+  if (keyR && x < keyR.x + keyR.w && keyR.x < x + w) bottom = keyR.y - 16;
+  return { x, y: bottom - PLATE_H, w, h: PLATE_H };
+}
+
+// Back-compat alias: layout probes and the chart berthing read the plate
+// through the old ticker name.
+export function tickerRect(state) {
+  return plateRect(state);
+}
+
+/**
+ * Bottom-right readout plate: line 1 carries the latest fuel delta and
+ * the newest find as whole tokens ("−14 FUEL", "DATA CACHE +3"), line 2
+ * the cumulative finds count. Every value is live state — the fuel
+ * token from the newest fuel event in the log, the find from the newest
+ * discovery entry, the count from stats — so the plate updates the tick
+ * a jump lands or a find banks.
+ */
+function drawPlate(ctx, state) {
+  const rect = plateRect(state);
   if (!rect) return;
-  const last = tickerEntry(state);
-  const text = shortTickerText(last.text);
+  const lines = plateLines(state);
   const { x, y, w, h } = rect;
   panel(ctx, x, y, w, h);
-  const tickColor = last.kind === 'warn' ? COLORS.danger
-    : last.kind === 'relic' ? COLORS.relic : COLORS.scan;
+  const tickColor = lines.findKind === 'warn' ? COLORS.danger
+    : lines.findKind === 'relic' ? COLORS.relic : COLORS.scan;
   ctx.fillStyle = tickColor;
-  if (last.kind === 'relic') {
+  const markerY = y + (lines.fuel ? PLATE_ROWS[1] : 80) - 18;
+  if (lines.findKind === 'relic') {
     ctx.save();
-    ctx.translate(x + 26, y + h / 2);
+    ctx.translate(x + 26, markerY);
     ctx.rotate(Math.PI / 4);
     ctx.fillRect(-10, -10, 20, 20);
     ctx.restore();
-  } else if (last.kind === 'warn') {
-    ctx.fillRect(x + 20, y + 16, 10, h - 32);
+  } else if (lines.findKind === 'warn') {
+    ctx.fillRect(x + 20, markerY - 18, 10, 36);
   } else {
-    ctx.fillRect(x + 17, y + h / 2 - 9, 18, 18);
+    ctx.fillRect(x + 17, markerY - 9, 18, 18);
   }
   ctx.textAlign = 'left';
-  ctx.fillStyle = last.kind === 'warn' ? COLORS.danger : COLORS.text;
   ctx.font = '800 52px system-ui, sans-serif';
-  ctx.fillText(text, x + 44, y + 56);
+  // With no fuel token (pre-first-jump, or folded into the find token)
+  // the two rows centre in the plate instead of leaving a dead slot.
+  const findRow = lines.fuel ? PLATE_ROWS[1] : 80;
+  const findsRow = lines.fuel ? PLATE_ROWS[2] : 136;
+  if (lines.fuel) {
+    ctx.fillStyle = COLORS.fuel;
+    ctx.fillText(lines.fuel, x + 44, y + PLATE_ROWS[0]);
+  }
+  if (lines.find) {
+    ctx.fillStyle = lines.findKind === 'warn' ? COLORS.danger : COLORS.text;
+    ctx.fillText(lines.find, x + 44, y + findRow);
+  }
+  ctx.fillStyle = COLORS.text;
+  ctx.fillText('FINDS', x + 44, y + findsRow);
+  const labelW = ctx.measureText('FINDS').width;
+  ctx.fillStyle = COLORS.relic;
+  ctx.font = '900 64px system-ui, sans-serif';
+  ctx.fillText(String(lines.finds), x + 44 + labelW + 16, y + findsRow);
 }
 
 /** One keycap: a dark key box with a bold glyph. Returns its width. */

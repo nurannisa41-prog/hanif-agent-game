@@ -8,7 +8,7 @@ import { hashSeed } from './rng.js';
 import { newExpedition } from './state.js';
 import { stepGame, systemAtPoint } from './sim.js';
 import { drawChart, drawSystem, drawSurface, drawTitle, drawEnd, chartPoint } from './render.js';
-import { drawHud, tickerRect, keycapRect } from './hud.js';
+import { drawHud, tickerRect, plateRect, plateLines, keycapRect } from './hud.js';
 import { createInput, consumePress, consumeClick, thrustVector, driveVector } from './input.js';
 import { stageShot, stagePortfolio, summarize } from './shots.js';
 import * as audio from './audio.js';
@@ -43,7 +43,7 @@ window.__gameState = () => state;
 window.__chartPoint = (id) => chartPoint(state, state.galaxy.systems[id] || state.galaxy.core);
 // Layout evidence for the 256 probe: chart badge/chip rects + HUD plates.
 window.__chartLayout = () => globalThis.__lastChartLayout || null;
-window.__hudRects = () => ({ ticker: tickerRect(state), keycaps: keycapRect(state.mode) });
+window.__hudRects = () => ({ ticker: tickerRect(state), plate: plateRect(state), plateLines: plateLines(state), keycaps: keycapRect(state.mode) });
 
 const input = createInput(canvas);
 canvas.addEventListener('mousedown', () => {
