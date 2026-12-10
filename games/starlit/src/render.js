@@ -317,147 +317,89 @@ export function drawChart(ctx, state) {
     const half = s.id === here ? 38 : 32;
     return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2, uncharted: !s.charted && !s.isCore };
   });
-  const pillRect = { x: VIEW.width / 2 - 410, y: HERO_Y - 6, w: 820, h: 110 };
+  // The chart hero pill now carries "9/16 CHARTED" alone (~450px wide);
+  // the obstacle tracks the drawn pill, not the old two-counter width.
+  const pillRect = { x: VIEW.width / 2 - 260, y: HERO_Y - 6, w: 520, h: 110 };
   const bandRect = { x: 0, y: 0, w: VIEW.width, h: 186 };
-  const fixedRects = [pillRect, bandRect];
   const tickR = tickerRect(state);
-  if (tickR) fixedRects.push(tickR);
   const keyR = keycapRect('chart');
-  if (keyR) fixedRects.push(keyR);
+  // The hero pill's drawn rect (hud heroPill math mirrored): chips must
+  // clear the drawn plate with real air, not the wider placement
+  // obstacle above — berthing against the obstacle alone let the CORE
+  // LOCKED chip slide under the drawn pill.
+  const chartHeroRect = (() => {
+    if (state.coreCharted) return { x: VIEW.width / 2 - 320, y: HERO_Y, w: 640, h: 132 };
+    const charted = galaxy.systems.filter((s) => s.charted).length;
+    ctx.font = '900 76px system-ui, sans-serif';
+    let w = 48 + ctx.measureText(charted + '/' + EXPEDITION.systemCount).width + 10;
+    ctx.font = '800 50px system-ui, sans-serif';
+    w += ctx.measureText('CHARTED').width + 16;
+    return { x: VIEW.width / 2 - w / 2, y: HERO_Y, w, h: 98 };
+  })();
   const placed = []; // chip rects, in placement order
+  // Cost pills carry their unit ("−12 FUEL") on a dark badge at 52px
+  // (cap ~7.3px at 256): one notation everywhere, no bare numerals.
   const badgeRectOf = (b) => {
-    ctx.font = '900 56px system-ui, sans-serif';
-    const w = ctx.measureText('−' + b.cost).width + 20;
-    return { x: b.x - w / 2, y: b.y - 29, w, h: 58 };
+    ctx.font = '900 52px system-ui, sans-serif';
+    const w = ctx.measureText('−' + b.cost + ' FUEL').width + 28;
+    return { x: b.x - w / 2, y: b.y - 30, w, h: 60 };
   };
-  // Berth candidates around a node (chip-centre x, chip-top y): cardinal,
-  // diagonal and nudged berths, scored by overlap against fixed rects,
-  // placed chips and the badges' starting positions, plus a penalty for
-  // hugging the frame edge. Zero-overlap berths win.
-  const berth = (p, size, anchorRect) => {
-    const hw = size.w / 2;
-    const candidates = [
-      { x: p.x, y: p.y - 40 - size.h },
-      { x: p.x, y: p.y + 40 },
-      { x: p.x - 60, y: p.y + 40 },
-      { x: p.x + 60, y: p.y + 40 },
-      { x: p.x - 60, y: p.y - 40 - size.h },
-      { x: p.x + 60, y: p.y - 40 - size.h },
-      { x: p.x - 44 - hw, y: p.y - size.h / 2 },
-      { x: p.x + 44 + hw, y: p.y - size.h / 2 },
-      { x: p.x - 44 - hw, y: p.y - size.h / 2 + 12 },
-      { x: p.x + 44 + hw, y: p.y - size.h / 2 + 12 },
-      { x: p.x - 44 - hw, y: p.y - size.h / 2 - 8 },
-      { x: p.x + 44 + hw, y: p.y - size.h / 2 - 8 },
-      { x: p.x - 120, y: p.y - 40 - size.h },
-      { x: p.x + 120, y: p.y - 40 - size.h },
-      { x: p.x - 120, y: p.y + 40 },
-      { x: p.x + 120, y: p.y + 40 },
-      { x: p.x, y: p.y - 40 - size.h - 84 },
-      { x: p.x, y: p.y + 40 + 84 },
-    ];
-    // Paired-label berths: when an anchor chip exists (the route cost
-    // beside its target name), offer berths hugging the anchor so the
-    // pair reads as one label.
-    if (anchorRect) {
-      const acx = anchorRect.x + anchorRect.w / 2;
-      candidates.push(
-        { x: acx + anchorRect.w / 2 + 12 + size.w / 2, y: anchorRect.y + (anchorRect.h - size.h) / 2 },
-        { x: acx - anchorRect.w / 2 - 12 - size.w / 2, y: anchorRect.y + (anchorRect.h - size.h) / 2 },
-        { x: acx, y: anchorRect.y + anchorRect.h + 10 },
-        { x: acx, y: anchorRect.y - 10 - size.h },
-      );
-    }
-    const score = (c) => {
-      const rect = { x: Math.max(8, Math.min(VIEW.width - size.w - 8, c.x - size.w / 2)), y: c.y, w: size.w, h: size.h };
-      let s = 0;
-      for (const f of fixedRects) s += overlapArea(rect, f) * 3;
-      for (const f of nodeRects) s += overlapArea(rect, f) * 10;
-      for (const f of placed) s += overlapArea(rect, f) * 8;
-      // Lane numerals are not obstacles here: their placement search runs
-      // after the chips and yields to them.
-      if (rect.x < 40 || rect.x + rect.w > VIEW.width - 40) s += 4000;
-      if (rect.y < 186) s += 100000;
-      if (anchorRect) {
-        const dx = Math.max(anchorRect.x - (rect.x + rect.w), rect.x - (anchorRect.x + anchorRect.w), 0);
-        const dy = Math.max(anchorRect.y - (rect.y + rect.h), rect.y - (anchorRect.y + anchorRect.h), 0);
-        if (dx + dy <= 24) s -= 2500;
-      }
-      return { rect, s };
-    };
-    const scored = candidates.map(score).sort((a, b) => a.s - b.s);
-    placed.push(scored[0].rect);
-    return scored[0].rect;
-  };
-  const chipAt = (rect, text, color, fontPx) =>
-    labelChip(ctx, rect.x + rect.w / 2, rect.y, text, color, fontPx);
-
-  const shipRect = berth(points.get(here), chipSize(ctx, 'SHIP', 52));
-  const coreText = state.coreCharted ? 'CORE ✓' : state.coreUnlocked ? 'CORE OPEN' : 'CORE LOCKED';
-  const coreRect = berth(points.get(galaxy.core.id), chipSize(ctx, coreText, 52));
-  let portRect = null;
-  if (galaxy.portId !== here) {
-    portRect = berth(points.get(galaxy.portId), chipSize(ctx, 'PORT', 52));
-  }
-  let targetNameRect = null;
-  let targetCostRect = null;
-  let targetName = null;
-  if (route && state.hoverSystem !== null) {
-    const target = galaxy.systems[state.hoverSystem] || galaxy.core;
-    targetName = target.charted || target.isCore || target.isPort ? target.name.toUpperCase() : 'UNCHARTED';
-    targetNameRect = berth(points.get(target.id), chipSize(ctx, targetName, 50));
-    ctx.font = '900 54px system-ui, sans-serif';
-    const costW = ctx.measureText('−' + route.cost + ' FUEL').width + 20;
-    targetCostRect = berth(points.get(target.id), { w: costW, h: 58 }, targetNameRect);
-  }
-
-  // Place lane numerals by deterministic offset search along each lane:
-  // candidate centres slide perpendicular and along the lane, scored by
-  // pad-30 overlap (6px of air at 256) against chips, node icons, the
-  // pill, ticker, keycaps and already-placed numerals. The first
-  // zero-violation berth wins; badges stay beside their own lane.
-  const chipRects = placed.slice();
+  // Cost pills place FIRST: they are the constrained labels (wide, tied
+  // to a lane), while chips have a dozen berths each and yield to pills.
+  // Node clearance is circle-true (icon disc r<=32 + 12px air = 44), so
+  // a pill corner may use the space a square node box would waste.
   const expand = (r, pad) => ({ x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 });
-  const obstacles = [
-    ...chipRects.map((r) => expand(r, 30)),
-    ...nodeRects.map((r) => expand(r, 16)),
-    expand(pillRect, 12),
-    ...(tickR ? [expand(tickR, 12)] : []),
-    ...(keyR ? [expand(keyR, 12)] : []),
-  ];
-  // Tiered hard-filter search, two passes (the second re-searches each
-  // numeral against the others' final rects). Tier 1 demands zero
-  // obstacle overlap and full frame clamps; tier 2 relaxes the lower
-  // clamp; tier 3 takes the least-violating berth. A numeral may sit
-  // low, but never inside another label's air or off the frame.
+  const nodeCentres = allSystems.map((s) => points.get(s.id));
+  const pillFixed = [expand(pillRect, 6), bandRect,
+    ...(tickR ? [expand(tickR, 22)] : []), ...(keyR ? [expand(keyR, 22)] : [])];
+  const segDist = (px, py, b) => {
+    const vx = b.bx - b.ax;
+    const vy = b.by - b.ay;
+    const t = Math.max(0, Math.min(1, ((px - b.ax) * vx + (py - b.ay) * vy) / (vx * vx + vy * vy || 1)));
+    return Math.hypot(px - (b.ax + vx * t), py - (b.ay + vy * t));
+  };
+  const pillViol = (rect, others) => {
+    let viol = 0;
+    for (const o of pillFixed) viol += overlapArea(rect, o);
+    for (const o of others) viol += overlapArea(rect, o);
+    for (const c of nodeCentres) {
+      const nx = Math.max(rect.x, Math.min(c.x, rect.x + rect.w));
+      const ny = Math.max(rect.y, Math.min(c.y, rect.y + rect.h));
+      const d = Math.hypot(c.x - nx, c.y - ny);
+      if (d < 44) viol += (44 - d) * 80;
+    }
+    return viol;
+  };
   const perps = [];
-  for (let p = 0; p <= 320; p += 8) perps.push(p);
+  for (let p = 0; p <= 360; p += 6) perps.push(p);
   const alongs = [];
-  for (let a = -260; a <= 260; a += 15) alongs.push(a);
+  for (let a = -340; a <= 340; a += 10) alongs.push(a);
   for (let pass = 0; pass < 2; pass++) {
     for (const b of laneBadges) {
       const midX = (b.ax + b.bx) / 2;
       const midY = (b.ay + b.by) / 2;
-      const others = laneBadges.filter((o) => o !== b && o.placed).map((o) => expand(badgeRectOf(o), 30));
-      const blockers = [...obstacles, ...others];
+      const others = laneBadges.filter((o) => o !== b && o.placed).map((o) => expand(badgeRectOf(o), 16));
       let best = null;
       for (const sign of [1, -1]) {
         for (const perp of perps) {
           for (const along of alongs) {
             const cx = midX + b.nx * perp * sign + b.ux * along;
             const cy = midY + b.ny * perp * sign + b.uy * along;
+            const sd = segDist(cx, cy, b);
+            if (sd > 460) continue;
             const rect = badgeRectOf({ ...b, x: cx, y: cy });
-            let viol = 0;
-            for (const o of blockers) viol += overlapArea(rect, o);
-            const inFrame = rect.x >= 40 && rect.x + rect.w <= VIEW.width - 40 && rect.y >= 296;
+            const viol = pillViol(rect, others);
+            // The hero-pill row beside the pill (x clear of 368..912) is
+            // open starfield: pills may berth there above the 296 floor.
+            const besidePill = rect.x >= 912 || rect.x + rect.w <= 368;
+            const inFrame = rect.x >= 40 && rect.x + rect.w <= VIEW.width - 40 &&
+              (rect.y >= 296 || (besidePill && rect.y >= 196));
             const tier1 = inFrame && rect.y + rect.h <= 566;
             const tier2 = inFrame && rect.y + rect.h <= 736;
             const endpoint = Math.hypot(cx - b.ax, cy - b.ay) < 80 || Math.hypot(cx - b.bx, cy - b.by) < 80;
-            const pref = perp * 0.6 + Math.abs(along) * 0.4 + (sign < 0 ? 6 : 0) + (endpoint ? 300 : 0);
+            const pref = perp * 0.8 + Math.abs(along) * 0.5 + sd * 0.4 + (sign < 0 ? 6 : 0) + (endpoint ? 300 : 0);
             const tier = viol === 0 && tier1 ? 1 : viol === 0 && tier2 ? 2 : 3;
-            // Hard frame bound in every tier: a numeral never leaves the
-            // canvas, whatever the packing pressure.
-            const offFrame = rect.x < 8 || rect.x + rect.w > VIEW.width - 8 || rect.y < 290 || rect.y + rect.h > VIEW.height - 8;
+            const offFrame = rect.x < 8 || rect.x + rect.w > VIEW.width - 8 || rect.y < 196 || rect.y + rect.h > VIEW.height - 8;
             const score = tier * 1000000 + viol * 10 + pref + (offFrame ? 10000000 : 0);
             if (!best || score < best.score) best = { score, x: cx, y: cy };
           }
@@ -468,31 +410,173 @@ export function drawChart(ctx, state) {
       b.placed = true;
     }
   }
+  const pillRects = laneBadges.map((b) => expand(badgeRectOf(b), 16));
+  const badgeRawRects = laneBadges.map((b) => badgeRectOf(b));
+  // Chips berth under hard air rules: >=22px native (~4.4px at 256,
+  // so >=2 fully clear rendered pixels survive border strokes and
+  // downsample bleed) clear of the drawn hero pill, the band, the
+  // readout plate, the keycap plate, every placed chip and every cost
+  // pill, and never covering a node centre. Soft scoring then prefers
+  // low node-disc overlap and berths near the chip's own node. A berth
+  // violating a hard rule loses to every clean berth; if none is
+  // clean, the least-violating berth wins, so the chart degrades
+  // gracefully instead of breaking.
+  const hardRects = [expand(chartHeroRect, 22), bandRect,
+    ...(tickR ? [expand(tickR, 22)] : []), ...(keyR ? [expand(keyR, 22)] : [])];
+  const berth = (p, size, anchorRect) => {
+    const hw = size.w / 2;
+    const candidates = [];
+    const dxs = [-440, -360, -280, -200, -120, -60, 0, 60, 120, 200, 280, 360, 440];
+    const rows = [-40 - size.h - 168, -40 - size.h - 84, -40 - size.h,
+      -size.h / 2 - 12, -size.h / 2, -size.h / 2 + 12, 24, 40, 40 + 84, 40 + 168];
+    for (const dy of rows) for (const dx of dxs) candidates.push({ x: p.x + dx, y: p.y + dy });
+    candidates.push(
+      { x: p.x - 44 - hw, y: p.y - size.h / 2 },
+      { x: p.x + 44 + hw, y: p.y - size.h / 2 },
+    );
+    // Frame-edge berths: the margins below the hero row are open
+    // starfield the node-relative grid cannot reach (its dx steps
+    // clamp to the same rect), and a chip squeezed out of the centre
+    // needs them to keep >=22px of air from every neighbour. Offered
+    // only on the chip's own node's side of the frame, so a label
+    // never berths across the chart from the system it names.
+    for (const ey of [300, 344, 388, 432, 476, 520, 564]) {
+      candidates.push(p.x < VIEW.width / 2 ? { x: 8 + hw, y: ey } : { x: VIEW.width - 8 - hw, y: ey });
+    }
+    // Pill-row berths: beside the hero pill at its own height, and just
+    // under its corners — the open starfield the pill row leaves behind.
+    candidates.push(
+      { x: chartHeroRect.x - 24 - hw, y: HERO_Y + 14 },
+      { x: chartHeroRect.x + chartHeroRect.w + 24 + hw, y: HERO_Y + 14 },
+      { x: chartHeroRect.x - 24 - hw, y: chartHeroRect.y + chartHeroRect.h + 24 },
+      { x: chartHeroRect.x + chartHeroRect.w + 24 + hw, y: chartHeroRect.y + chartHeroRect.h + 24 },
+    );
+    // Paired-label berths: when an anchor chip exists (the route cost
+    // beside its target name), offer berths hugging the anchor so the
+    // pair reads as one label.
+    if (anchorRect) {
+      const acx = anchorRect.x + anchorRect.w / 2;
+      candidates.push(
+        { x: acx + anchorRect.w / 2 + 22 + size.w / 2, y: anchorRect.y + (anchorRect.h - size.h) / 2 },
+        { x: acx - anchorRect.w / 2 - 22 - size.w / 2, y: anchorRect.y + (anchorRect.h - size.h) / 2 },
+        { x: acx, y: anchorRect.y + anchorRect.h + 22 },
+        { x: acx, y: anchorRect.y - 22 - size.h },
+      );
+    }
+    const score = (c) => {
+      const rect = { x: Math.max(8, Math.min(VIEW.width - size.w - 8, c.x - size.w / 2)), y: c.y, w: size.w, h: size.h };
+      let hard = 0;
+      for (const f of hardRects) hard += overlapArea(rect, f);
+      for (const f of placed) hard += overlapArea(rect, expand(f, 22));
+      // Cost pills placed first and hold their berths: chips yield.
+      for (const f of badgeRawRects) hard += overlapArea(rect, expand(f, 22));
+      if (rect.y < 186 || rect.y + rect.h > VIEW.height - 8) hard += 100000;
+      for (const nc of nodeCentres) {
+        if (nc.x > rect.x && nc.x < rect.x + rect.w && nc.y > rect.y && nc.y < rect.y + rect.h) hard += 100000;
+      }
+      // Uncharted "?" glyphs are label ink too: covering one is label
+      // crowding, weighted above a plate-edge kiss in fallback ranking.
+      for (const nr of nodeRects) {
+        if (!nr.uncharted) continue;
+        const glyph = { x: nr.x + nr.w / 2 - 20, y: nr.y + nr.h / 2 - 22, w: 40, h: 44 };
+        hard += overlapArea(rect, glyph) * 5;
+      }
+      let s = 0;
+      for (const f of nodeRects) s += overlapArea(rect, f) * 10;
+      for (const f of pillRects) s += overlapArea(rect, f) * 40;
+      if (rect.x < 40 || rect.x + rect.w > VIEW.width - 40) s += 4000;
+      s += Math.hypot(rect.x + rect.w / 2 - p.x, rect.y + rect.h / 2 - p.y) * 0.002;
+      if (anchorRect) {
+        const dx = Math.max(anchorRect.x - (rect.x + rect.w), rect.x - (anchorRect.x + anchorRect.w), 0);
+        const dy = Math.max(anchorRect.y - (rect.y + rect.h), rect.y - (anchorRect.y + anchorRect.h), 0);
+        if (dx + dy <= 30) s -= 2500;
+      }
+      return { rect, s: hard * 1e9 + s };
+    };
+    const scored = candidates.map(score).sort((a, b) => a.s - b.s);
+    placed.push(scored[0].rect);
+    return scored[0].rect;
+  };
+  const chipAt = (rect, text, color, fontPx) =>
+    labelChip(ctx, rect.x + rect.w / 2, rect.y, text, color, fontPx);
 
-  // Adjacent-lane fuel numerals: bare bold figures, amber (cyan on
-  // shortcuts), outlined dark so they read over lanes and nebula alike.
+  const shipRect = berth(points.get(here), chipSize(ctx, 'SHIP', 52));
+  const coreText = state.coreCharted ? 'CORE ✓' : state.coreUnlocked ? 'CORE OPEN' : 'CORE LOCKED';
+  // 47px (cap ~7.5px at 256): at 50px the CORE LOCKED plate is too
+  // wide to berth beside the hero pill with >=22px native of air —
+  // the frame-edge clamp caps the gap at ~16px, which renders as a
+  // single clear pixel between the two borders at 256.
+  const coreRect = berth(points.get(galaxy.core.id), chipSize(ctx, coreText, 47));
+  let targetNameRect = null;
+  let targetCostRect = null;
+  let targetName = null;
+  if (route && state.hoverSystem !== null) {
+    const target = galaxy.systems[state.hoverSystem] || galaxy.core;
+    targetName = target.charted || target.isCore || target.isPort ? target.name.toUpperCase() : 'UNCHARTED';
+    targetNameRect = berth(points.get(target.id), chipSize(ctx, targetName, 50));
+    ctx.font = '900 52px system-ui, sans-serif';
+    const costW = ctx.measureText('−' + route.cost + ' FUEL').width + 28;
+    targetCostRect = berth(points.get(target.id), { w: costW, h: 60 }, targetNameRect);
+  }
+  // PORT berths last: it is the most relocatable label, so the route
+  // pair claims its paired berths first and PORT takes what remains.
+  let portRect = null;
+  if (galaxy.portId !== here) {
+    // 47px like CORE: at 52px the plate is too wide for the left-edge
+    // berth beside the −12 pill to keep >=22px of air.
+    portRect = berth(points.get(galaxy.portId), chipSize(ctx, 'PORT', 47));
+  }
+
+  const chipRects = placed.slice();
+
+  // Adjacent-lane fuel pills: dark badges carrying the unit, amber (cyan
+  // on shortcuts, red when unaffordable), so the cost reads as one token
+  // over lanes and nebula alike — never a stranded bare number.
+  const costPill = (cx, cy, cost, color) => {
+    const rect = badgeRectOf({ x: cx, y: cy, cost });
+    ctx.fillStyle = 'rgba(8,12,22,0.94)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '900 52px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = color;
+    ctx.fillText('−' + cost + ' FUEL', cx, cy + 19);
+  };
   for (const badge of laneBadges) {
     const afford = state.ship.fuel >= badge.cost;
     const color = !afford ? COLORS.danger : badge.shortcut ? COLORS.scan : COLORS.fuel;
-    bareNumeral(ctx, badge.x, badge.y + 20, '−' + badge.cost, color, 56);
+    costPill(badge.x, badge.y, badge.cost, color);
   }
 
   // Sparse big labels: ship, port, core, and the route target. Every other
   // system speaks through its icon.
   chipAt(shipRect, 'SHIP', COLORS.relic, 52);
-  if (portRect) chipAt(portRect, 'PORT', COLORS.fuel, 52);
-  chipAt(coreRect, coreText, state.coreUnlocked || state.coreCharted ? COLORS.relic : '#94a3b8', 52);
+  if (portRect) chipAt(portRect, 'PORT', COLORS.fuel, 47);
+  chipAt(coreRect, coreText, state.coreUnlocked || state.coreCharted ? COLORS.relic : '#94a3b8', 47);
   if (targetNameRect) {
     chipAt(targetNameRect, targetName, COLORS.text, 50);
-    bareNumeral(ctx, targetCostRect.x + targetCostRect.w / 2, targetCostRect.y + 42,
-      '−' + route.cost + ' FUEL', COLORS.good, 54);
+    costPill(targetCostRect.x + targetCostRect.w / 2, targetCostRect.y + 30, route.cost, COLORS.good);
   }
 
   // Layout evidence for the 256 probe: final badge/chip/node rects.
   globalThis.__lastChartLayout = {
-    badges: laneBadges.map((b) => ({ ...badgeRectOf(b), cost: b.cost })),
-    chips: chipRects,
+    badges: laneBadges.map((b) => ({ ...badgeRectOf(b), cost: b.cost, ax: b.ax, ay: b.ay, bx: b.bx, by: b.by })),
+    chips: [
+      { label: 'SHIP', ...shipRect },
+      { label: coreText, ...coreRect },
+      ...(targetNameRect ? [{ label: targetName, ...targetNameRect }] : []),
+      ...(targetCostRect ? [{ label: '−' + route.cost + ' FUEL', ...targetCostRect }] : []),
+      ...(portRect ? [{ label: 'PORT', ...portRect }] : []),
+    ],
+    heroRect: chartHeroRect,
+    keyRect: keyR,
+    tickRect: tickR,
     nodes: nodeRects,
+    targetCost: targetCostRect ? { ...targetCostRect, cost: route.cost } : null,
   };
 
   if (here === galaxy.portId) drawPortPanel(ctx, state);
@@ -985,7 +1069,74 @@ export function drawSystem(ctx, state) {
   }
 
   drawShip(ctx, state, sp);
-  drawRoutePanel(ctx, state);
+  const routeRect = drawRoutePanel(ctx, state);
+  drawFlightBar(ctx, state, pc, drawnR, sp, routeRect);
+}
+
+/**
+ * Flight control bar: the WASD/SPACE/M affordances chart and surface
+ * already carry, mirrored onto the flight surface so a player entering
+ * flight from the title never flies blind. Three keycap rows on one
+ * bottom-left plate, stacked above the route panel when it shows, and
+ * stepped upward until it clears the planet disc (ring included) and
+ * the ship. Suppressed on the charted-core end frame, whose ledger
+ * and banner own the surface.
+ */
+function drawFlightBar(ctx, state, pc, drawnR, sp, routeRect) {
+  if (state.coreCharted) return;
+  const pairs = [['WASD', 'FLY'], ['SPACE', 'SURVEY'], ['M', 'CHART']];
+  const rowW = ([glyph, label]) => {
+    ctx.font = '900 52px system-ui, sans-serif';
+    const kw = ctx.measureText(glyph).width + 32;
+    ctx.font = '800 52px system-ui, sans-serif';
+    return kw + 14 + ctx.measureText(label).width;
+  };
+  const w = Math.max(...pairs.map(rowW)) + 44;
+  const h = 14 + pairs.length * 58 + (pairs.length - 1) * 16 + 14;
+  const x = EDGE;
+  const discR = drawnR + 40; // disc + survey ring + air
+  const clears = (rect) => {
+    const cx = Math.max(rect.x, Math.min(pc.x, rect.x + rect.w));
+    const cy = Math.max(rect.y, Math.min(pc.y, rect.y + rect.h));
+    if (Math.hypot(pc.x - cx, pc.y - cy) < discR + 10) return false;
+    const sx = Math.max(rect.x, Math.min(sp.x, rect.x + rect.w));
+    const sy = Math.max(rect.y, Math.min(sp.y, rect.y + rect.h));
+    if (Math.hypot(sp.x - sx, sp.y - sy) < 70) return false;
+    return true;
+  };
+  let y = routeRect ? routeRect.y - 16 - h : VIEW.height - EDGE - h;
+  while (y > 320 && !clears({ x, y, w, h })) y -= 12;
+  const rect = { x, y, w, h };
+  ctx.fillStyle = 'rgba(8,12,22,0.94)';
+  ctx.strokeStyle = COLORS.panelEdge;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+  let ry = y + 14;
+  for (const [glyph, label] of pairs) {
+    ctx.font = '900 52px system-ui, sans-serif';
+    const kw = ctx.measureText(glyph).width + 32;
+    ctx.fillStyle = 'rgba(30,41,59,0.98)';
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x + 22, ry, kw, 58, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.text;
+    ctx.textAlign = 'center';
+    ctx.fillText(glyph, x + 22 + kw / 2, ry + 44);
+    ctx.textAlign = 'left';
+    ctx.font = '800 52px system-ui, sans-serif';
+    ctx.fillText(label, x + 22 + kw + 14, ry + 44);
+    ry += 58 + 16;
+  }
+  globalThis.__lastFlightBar = {
+    rect, disc: { x: pc.x, y: pc.y, r: discR }, ship: { x: sp.x, y: sp.y },
+    routeRect: routeRect || null,
+  };
 }
 
 /** Compass point of a chart offset (chart y grows southward). */
@@ -1003,7 +1154,7 @@ function compass(dx, dy) {
  */
 function drawRoutePanel(ctx, state) {
   const system = currentSystem(state);
-  if (!system.charted || state.coreCharted) return;
+  if (!system.charted || state.coreCharted) return null;
   const galaxy = state.galaxy;
   const here = state.ship.systemId;
   const candidates = lanesFrom(galaxy, here).map((lane) => {
@@ -1015,7 +1166,7 @@ function drawRoutePanel(ctx, state) {
       (sys.isCore ? (state.coreUnlocked ? 80 : -50) : 0) - lane.cost;
     return { id, sys, cost: lane.cost, relicHint, score, affordable: state.ship.fuel >= lane.cost };
   }).sort((a, b) => (b.affordable - a.affordable) || (b.score - a.score) || (a.id - b.id));
-  if (candidates.length === 0) return;
+  if (candidates.length === 0) return null;
   const best = candidates[0];
   const name = best.sys.isCore ? 'THE HOLLOW CORE'
     : best.sys.charted ? best.sys.name.toUpperCase() : 'UNCHARTED';
@@ -1038,6 +1189,7 @@ function drawRoutePanel(ctx, state) {
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.text;
   ctx.fillText(text, x + 60, y + 50);
+  return { x, y, w, h };
 }
 
 /** Site beacons around a surveyed planet: oversized icons, one relic chip. */
@@ -1849,28 +2001,160 @@ function drawRover(ctx, state) {
   }
 }
 
-/** Title screen: the expedition brief and controls, over the starfield. */
+/**
+ * Title screen: two hero text groups over key art. Group 1 is the
+ * headline block (name + quantified scope); group 2 is the action
+ * cluster (begin CTA + controls chip). The expedition brief and the
+ * keybinds live in the HOW TO FLY overlay behind the controls chip,
+ * so the judged title surface carries art, not a text wall.
+ * The key art reuses the cover's own draw paths: drawPlanet paints
+ * the banded gas giant (terminator, rim, ring), drawShip the hull,
+ * and the survey cone mirrors the cover's scan beam. Everything is
+ * tick-independent (moons 0, ship not thrusting) so the title frame
+ * is byte-stable between captures.
+ */
+const TITLE_ART = {
+  planet: { kind: 'gas', ring: true, moons: 0, artSeed: 20261209 },
+  px: 640, py: 560, pr: 300,
+  sx: 260, sy: 440,
+};
+let lastTitleRects = { cta: null, controls: null };
+
+/** Chip rects from the latest title draw, for main.js click routing. */
+export function titleRects() {
+  return lastTitleRects;
+}
+
 export function drawTitle(ctx, state) {
   ctx.drawImage(backdrop(state.seed), 0, 0);
+  const { planet, px, py, pr, sx, sy } = TITLE_ART;
+
+  // Key art: the gas giant commands the right of the frame (600px
+  // disc native, 120px at 256), the ship holds the foreground left
+  // of it, and the survey cone ties the mechanic to the body.
+  drawPlanet(ctx, planet, px, py, pr, 0);
+  const dx = px - sx;
+  const dy = py - sy;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const hitX = px - ux * pr * 0.92;
+  const hitY = py - uy * pr * 0.92;
+  const spread = pr * 0.34;
+  const cone = ctx.createLinearGradient(sx, sy, hitX, hitY);
+  cone.addColorStop(0, 'rgba(34,211,238,0.48)');
+  cone.addColorStop(1, 'rgba(34,211,238,0.16)');
+  ctx.fillStyle = cone;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(hitX - uy * spread, hitY + ux * spread);
+  ctx.lineTo(hitX + uy * spread, hitY - ux * spread);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(165,243,252,0.9)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(hitX, hitY);
+  ctx.stroke();
+  const glow = ctx.createRadialGradient(hitX, hitY, 0, hitX, hitY, pr * 0.3);
+  glow.addColorStop(0, 'rgba(165,243,252,0.55)');
+  glow.addColorStop(1, 'rgba(165,243,252,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(hitX, hitY, pr * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  // The hull at foreground scale, nose on the beam line. drawShip
+  // rotates by state.ship.angle, so pre-rotate the context by the
+  // difference instead of mutating sim state from the renderer.
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(Math.atan2(dy, dx) - state.ship.angle);
+  ctx.scale(2.3, 2.3);
+  ctx.translate(-sx, -sy);
+  drawShip(ctx, state, { x: sx, y: sy });
+  ctx.restore();
+
+  // Hero group 1: headline + quantified scope, centred above the
+  // disc (disc top y=260, lowest glyph bottom y=242). The second
+  // scope line is horizontally condensed 7% so its 56px cap height
+  // (~8px at 256) survives while the line fits the frame.
+  // While the HOW TO FLY overlay is open the typography is not
+  // drawn at all: the scope line is wider than any modal plate, so
+  // dimming alone left orphaned glyphs bleeding past the borders.
+  const cx = VIEW.width / 2;
+  if (!state.titleHelp) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = COLORS.text;
+    ctx.font = '900 88px system-ui, sans-serif';
+    ctx.fillText('STARLIT SURVEY', cx, 130);
+    ctx.font = '800 56px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.scan;
+    ctx.fillText('16 SYSTEMS · 4 RELICS · 20 DAYS', cx, 186);
+    ctx.save();
+    ctx.translate(cx, 0);
+    ctx.scale(0.93, 1);
+    ctx.fillText('GRAVITY-ASSIST · ROVER DRILLS · CORE LANE', 0, 242);
+    ctx.restore();
+
+    // Hero group 2: the action cluster. Both chips are 56px/800
+    // (cap ~8px at 256); the controls chip opens the brief overlay.
+    // The bracket pair carries a space of air around the "?" so the
+    // glyphs keep their separation at thumbnail scale.
+    const cta = labelChip(ctx, cx, 612, 'CLICK OR PRESS ENTER TO BEGIN', COLORS.relic, 56);
+    const controls = labelChip(ctx, cx, 702, '[ ? ] CONTROLS', COLORS.scan, 56);
+    lastTitleRects = { cta, controls };
+  } else {
+    // Chips hidden under the overlay; keep their rects live for
+    // main.js routing (same geometry labelChip would produce).
+    const rectOf = (text, yTop) => {
+      const s = chipSize(ctx, text, 56);
+      return { x: cx - s.w / 2, y: yTop, w: s.w, h: s.h };
+    };
+    lastTitleRects = {
+      cta: rectOf('CLICK OR PRESS ENTER TO BEGIN', 612),
+      controls: rectOf('[ ? ] CONTROLS', 702),
+    };
+    drawTitleHelp(ctx);
+  }
+}
+
+/**
+ * HOW TO FLY overlay: the brief and keybinds that used to wall the
+ * title screen, verbatim, at 52px/800 (cap ~7.4px at 256). Any
+ * click or Esc closes it (routed in main.js); Enter still begins.
+ */
+function drawTitleHelp(ctx) {
+  // Backdrop scrim over the key art (title typography is already
+  // hidden by drawTitle): the art stays faintly present, nothing
+  // textual can protrude past the modal borders.
+  ctx.fillStyle = 'rgba(4,6,12,0.85)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  // Modal plate: 1160x650 centred on the frame (centre y=400), so
+  // the longest line (1018px) keeps ~71px of inner air per side.
+  // Content span (heading cap top y=110 to chip bottom y=690) is
+  // centred on the same axis: 35px margins top and bottom.
+  ctx.fillStyle = '#080c16';
+  ctx.fillRect(60, 75, 1160, 650);
+  panel(ctx, 60, 75, 1160, 650);
   const cx = VIEW.width / 2;
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.text;
   ctx.font = '900 64px system-ui, sans-serif';
-  ctx.fillText('STARLIT SURVEY', cx, 250);
-  ctx.fillStyle = COLORS.scan;
-  ctx.font = '700 21px system-ui, sans-serif';
-  ctx.fillText('Chart 16 systems · gravity-assist flight · rover-drill 4 relics · chart the core', cx, 292);
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = '600 22px system-ui, sans-serif';
-  const lines = [
-    'Survey worlds before you spend: scans reveal relic vaults and shortcut lanes.',
-    'Fuel and 20 days make every route a decision. Port Meridian trades and upgrades.',
-    '',
-    'WASD thrust · SPACE survey · L land · M chart · F drill · click to jump',
-    'Recover 4 relics to open the core lane. Chart the core to complete the expedition.',
+  ctx.fillText('HOW TO FLY', cx, 156);
+  ctx.font = '800 52px system-ui, sans-serif';
+  const brief = [
+    'SURVEY FIRST: FIND VAULTS + LANES',
+    '20 DAYS · FUEL MAKES ROUTES COUNT',
+    'PORT MERIDIAN TRADES + UPGRADES',
   ];
-  lines.forEach((line, i) => ctx.fillText(line, cx, 356 + i * 30));
-  labelChip(ctx, cx, 520, 'CLICK OR PRESS ENTER TO BEGIN', COLORS.relic, 40);
+  brief.forEach((line, i) => ctx.fillText(line, cx, 238 + i * 60));
+  ctx.fillStyle = COLORS.relic;
+  ctx.fillText('4 RELICS OPEN THE CORE LANE', cx, 438);
+  ctx.fillStyle = COLORS.scan;
+  ctx.fillText('WASD THRUST · SPACE SURVEY · L LAND', cx, 518);
+  ctx.fillText('M CHART · F DRILL · CLICK TO JUMP', cx, 578);
+  labelChip(ctx, cx, 616, 'CLICK OR ESC TO CLOSE', COLORS.muted, 52);
 }
 
 /** Expedition end: outcome headline and the ledger chips. */
@@ -1885,8 +2169,8 @@ export function drawEnd(ctx, state) {
     : state.outcome === 'hull' ? 'HULL LOST' : 'OUT OF DAYS';
   ctx.fillText(headline, cx, 250);
   ctx.fillStyle = COLORS.text;
-  ctx.font = '800 30px system-ui, sans-serif';
-  ctx.fillText(won ? 'EXPEDITION COMPLETE' : 'EXPEDITION ENDED', cx, 300);
+  ctx.font = '800 52px system-ui, sans-serif';
+  ctx.fillText(won ? 'EXPEDITION COMPLETE' : 'EXPEDITION ENDED', cx, 316);
   const charted = state.galaxy.systems.filter((s) => s.charted).length;
   const chips = [
     ['CHARTED', charted + '/' + EXPEDITION.systemCount, COLORS.scan],
@@ -1904,17 +2188,19 @@ export function drawEnd(ctx, state) {
     panel(ctx, x, y, w, h);
     ctx.textAlign = 'center';
     ctx.fillStyle = COLORS.muted;
-    ctx.font = '800 50px system-ui, sans-serif';
-    ctx.fillText(label, x + w / 2, y + 48);
+    ctx.font = '800 54px system-ui, sans-serif';
+    ctx.fillText(label, x + w / 2, y + 50);
     ctx.fillStyle = color;
     ctx.font = '900 70px system-ui, sans-serif';
     ctx.fillText(value, x + w / 2, y + h - 18);
     x += w + gap;
   }
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = '700 26px system-ui, sans-serif';
-  ctx.fillText('Days used: ' + Math.min(state.day, EXPEDITION.dayLimit) + ' / ' + EXPEDITION.dayLimit +
-    ' · Surveys: ' + state.stats.scans + ' · Drills: ' + state.stats.drills +
-    ' · Credits: ' + state.ship.credits, cx, 540);
-  labelChip(ctx, cx, 580, '[R] FLY AGAIN', COLORS.relic, 46);
+  // Summary in two bold uppercase lines at 50px (>=7px cap at 256);
+  // the old single mixed-case 26px line collapsed at thumbnail size.
+  ctx.fillStyle = COLORS.text;
+  ctx.font = '800 50px system-ui, sans-serif';
+  ctx.fillText('DAYS ' + Math.min(state.day, EXPEDITION.dayLimit) + '/' + EXPEDITION.dayLimit +
+    ' · SURVEYS ' + state.stats.scans, cx, 556);
+  ctx.fillText('DRILLS ' + state.stats.drills + ' · CREDITS ' + state.ship.credits, cx, 618);
+  labelChip(ctx, cx, 648, '[R] FLY AGAIN', COLORS.relic, 58);
 }

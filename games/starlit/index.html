@@ -1,3 +1,52 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Re-audit pending</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center}main{max-width:480px;padding:24px}a{color:#58a6ff}</style></head>
-<body><main><h1>Re-audit pending</h1><p>This game passed the old evaluation but has not yet passed the new 10-section standard, so it is not playable here yet. It returns when every section scores 9 or higher.</p><p><a href="../../">← Back to HANIF AGENT GAME</a></p></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STARLIT SURVEY — chart 16 systems, gravity-assist flight, rover-drill 4 relics, chart the core</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #080c16; }
+  /* fix4 (B1/B6 wrapper geometry): the 44px portfolio bar is fixed
+     height and never wraps, and the canvas is fitted into the area
+     BELOW it (fit() against innerHeight - 44), so the bar can never
+     overlay the canvas top. The old bar wrapped to 35.6px at
+     1280x800 (110px at 256-wide) over a full-viewport fixed canvas,
+     slicing the HUD band. Canvas internal resolution stays
+     1280x800; only its CSS box is fitted, aspect preserved. */
+  #hag-bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 9999;
+    background: #0b1020ee; color: #e8ecf8; font: 14px/44px system-ui, sans-serif;
+    padding: 0 14px; display: flex; gap: 16px; align-items: center; flex-wrap: nowrap;
+    overflow: hidden; white-space: nowrap; }
+  #hag-bar a { color: #ffd166; text-decoration: none; font-weight: 700; flex: none; }
+  #hag-bar span { opacity: .85; overflow: hidden; text-overflow: ellipsis; }
+  /* fix5: at narrow widths the subtitle would ellipsize to "Fly bet…"
+     in the 256-wide player view; drop it instead of truncating.
+     400px covers the 320px floor with margin for the link + gaps. */
+  @media (max-width: 400px) { #hag-bar span { display: none; } }
+  #game { position: fixed; top: 44px; left: 50%; transform: translateX(-50%);
+    display: block; touch-action: none; }
+  /* Read aloud, never shown: the discovery line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>"></head>
+<body><div id="hag-bar"><a href="../../index.html">← HANIF AGENT GAME</a><span>16 systems · 4 relics · 1 core</span></div>
+<canvas id="game" aria-label="STARLIT SURVEY: survey sixteen star systems, recover four relics with a rover, and chart the core before day twenty"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script>
+  // Fit the 1280x800 canvas into the viewport area below the 44px
+  // bar, preserving aspect. Input mapping uses getBoundingClientRect
+  // scaling (src/input.js), so any CSS size stays exact.
+  (function () {
+    var c = document.getElementById('game');
+    function fit() {
+      var s = Math.min(window.innerWidth / 1280, (window.innerHeight - 44) / 800);
+      c.style.width = (1280 * s) + 'px';
+      c.style.height = (800 * s) + 'px';
+    }
+    window.addEventListener('resize', fit);
+    fit();
+  })();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

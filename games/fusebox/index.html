@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>FUSEBOX</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0b1220; font-family:Arial, Helvetica, sans-serif; overflow:hidden; }
+  #stage { position:absolute; left:50%; top:50%; width:1280px; height:800px; transform-origin:center center; background:#0e1626; }
+  /* Top HUD 1280x104 (fix5: stacked pills so every label cap >= 6px @256) */
+  #hud { position:absolute; left:0; top:0; width:1280px; height:104px; display:flex; align-items:center; padding:0 20px; background:#111c30; border-bottom:3px solid #22355a; }
+  #title { font-size:56px; font-weight:900; color:#f5b53f; letter-spacing:2px; }
+  #pills { margin-left:auto; display:flex; gap:14px; }
+  /* fix6: WORDS LEFT pill overflowed (label wrapped to 2 lines, ink
+     crossed the border). Pills are content-sized now: the WORDS pill
+     is wide enough for its 44px label on ONE line, and pill height +
+     line-height give >=2px ink air @256 on every side (pixel-probed
+     in tools/playtest-fix6.py). nowrap makes a wrap impossible. */
+  .pill { width:236px; height:100px; border:3px solid #3a5a8c; border-radius:12px; background:#16233c; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; }
+  .pill.wide { width:352px; }
+  .pill .lab { font-size:44px; font-weight:900; color:#9db8dd; line-height:.875; letter-spacing:1px; white-space:nowrap; }
+  .pill .num { font-size:44px; font-weight:900; color:#ffffff; line-height:.875; white-space:nowrap; }
+  .pill.hot { border-color:#FF3B30; } .pill.hot .num { color:#FF3B30; }
+  /* Grid zone 1280x612 at y=104 */
+  #zone { position:absolute; left:0; top:104px; width:1280px; height:612px; }
+  .rail { position:absolute; top:0; width:40px; height:612px; display:flex; align-items:center; justify-content:center; }
+  #railL { left:0; background:#3a2c08; } #railR { right:0; background:#08302a; }
+  .rail span { writing-mode:vertical-rl; font-size:32px; font-weight:900; letter-spacing:6px; }
+  #railL span { color:#f5b53f; } #railR span { color:#3bd7bb; }
+  #grid { position:absolute; left:40px; top:0; width:1200px; height:612px; display:grid; grid-template-columns:repeat(7,164px); grid-template-rows:repeat(5,112px); gap:8px; padding:8px; }
+  .cell { width:164px; height:112px; background:#182741; border:3px solid #2b4470; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:68px; font-weight:900; color:#ffffff; cursor:pointer; position:relative; }
+  .cell.filled { background:#1e3a5f; }
+  /* Live-current trace: bright conductive fill + glow pulse along the wired path */
+  .cell.live { background:#7a5a12; border-color:#ffd27a; border-width:4px; color:#fff7e0; text-shadow:0 0 14px rgba(245,181,63,.95); box-shadow:0 0 18px rgba(245,181,63,.6); animation:livePulse 1.6s ease-in-out infinite; }
+  @keyframes livePulse { 0%,100% { box-shadow:0 0 10px rgba(245,181,63,.45); } 50% { box-shadow:0 0 28px rgba(245,181,63,.95); } }
+  .cell.relay { box-shadow:inset 0 0 0 6px #f5b53f; }
+  .cell.relay.lit { background:#0e3a30; border-color:#3bd7bb; animation:relayPulse 1.1s ease-in-out infinite; }
+  @keyframes relayPulse { 0%,100% { box-shadow:inset 0 0 0 6px #3bd7bb, 0 0 10px rgba(59,215,187,.5); } 50% { box-shadow:inset 0 0 0 6px #3bd7bb, 0 0 30px rgba(59,215,187,1); } }
+  .cell.scorched { background:#4a1408; border-color:#FF3B30; color:#ff8a80; }
+  /* fix7: scorch badge is a DRAWN X (two thick rotated bars), not a font
+     glyph — the 36px ✕ degraded to a ~2px dot at 256. Bars are 46x11px
+     native = ~8px span, ~2.2px stroke at 256 (pixel-probed frame2). */
+  .cell.scorched::before, .cell.scorched::after { content:''; position:absolute; top:20px; right:0px; width:46px; height:11px; background:#FF3B30; border-radius:3px; box-shadow:0 0 8px rgba(255,59,48,.8); }
+  .cell.scorched::before { transform:rotate(45deg); }
+  .cell.scorched::after { transform:rotate(-45deg); }
+  .cell.blocked { background:repeating-linear-gradient(45deg,#0a0f1c 0 14px,#12203c 14px 28px); border-color:#1c2a45; cursor:default; }
+  /* Blocked peg = riveted blank plate, never an ✕: the red ✕ is reserved
+     for scorched pegs so visible ✕ count == scorch banner count. */
+  .cell.blocked::after { content:''; width:58px; height:58px; background:#0d1730; border:4px solid #33497a; border-radius:10px; box-shadow:inset 0 0 0 3px #0a0f1c; }
+  /* Serifed capital I: horizontal caps survive 256 downscale (hairline fix) */
+  .il { font-family:Georgia,'Times New Roman',serif; font-weight:900; }
+  /* Heat danger frame: amber >=60%, red >=80% */
+  #zone.warn { box-shadow:inset 0 0 0 8px #f5b53f, inset 0 0 70px rgba(245,181,63,.4); }
+  #zone.danger { box-shadow:inset 0 0 0 12px #FF3B30, inset 0 0 100px rgba(255,59,48,.55); }
+  .cell.anchor { outline:4px solid #ffffff; outline-offset:-4px; }
+  .cell.preview { background:#274a7d; }
+  /* Bottom dock 1280x84 at y=716 */
+  #dock { position:absolute; left:0; top:716px; width:1280px; height:84px; display:flex; align-items:center; gap:12px; padding:10px 20px; background:#111c30; border-top:3px solid #22355a; }
+  #slots { display:flex; gap:8px; }
+  /* DOWN mode: tray becomes a vertical rack above the dock (real game state) */
+  #slots.vert { position:absolute; left:44px; bottom:92px; flex-direction:column; background:#111c30; border:3px solid #22355a; border-radius:12px; padding:8px; }
+  .slot { width:64px; height:64px; border:3px solid #3a5a8c; border-radius:10px; background:#16233c; display:flex; align-items:center; justify-content:center; font-size:44px; font-weight:900; color:#ffffff; }
+  .slot.cur { border-color:#f5b53f; }
+  /* Heat-math chip (fix5: 46px = 6.6px cap @256, bold, high contrast):
+     HUD overlay right side, centered in the row0/row1 ink gap (row0 ink
+     ends ~184, row1 ink starts ~260) so it never covers a peg glyph */
+  #heatChip { position:absolute; top:186px; right:48px; font-size:46px; font-weight:900; color:#ffffff; background:#0a1428; border:4px solid #f5b53f; border-radius:12px; padding:6px 20px; white-space:nowrap; z-index:5; }
+  /* fix7: toast equation operators get padding, and "=" is DRAWN (two
+     9px bars, 16px native gap = ~3px at 256) instead of the font glyph
+     whose bars pinched into a dash at 256. The "=" text stays in the
+     DOM (transparent) so textContent still parses as the derivation. */
+  #heatChip .op { padding:0 7px; }
+  #heatChip .eq { display:inline-block; position:relative; width:38px; height:40px; margin:0 4px; vertical-align:-7px; color:transparent; }
+  #heatChip .eq::before, #heatChip .eq::after { content:''; position:absolute; left:0; right:0; height:11px; background:#ffffff; border-radius:2px; }
+  #heatChip .eq::before { top:2px; }
+  #heatChip .eq::after { bottom:2px; }
+  #orient { width:176px; height:64px; font-size:30px; font-weight:900; background:#22355a; color:#ffffff; border:3px solid #3a5a8c; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  /* fix7: direction arrows are chunky drawn SVG shapes (40x44 native =
+     8x8.8px at 256), replacing font glyphs that shrank to 3-4px specks. */
+  #orient .arrSvg { width:40px; height:44px; flex:none; }
+  #solder { width:230px; height:64px; font-size:38px; font-weight:900; background:#f5b53f; color:#0e1626; border:none; border-radius:10px; cursor:pointer; margin-left:auto; }
+  #solder:disabled { background:#5a4a20; color:#9db8dd; cursor:default; }
+  /* Overlays */
+  .overlay { position:absolute; left:0; top:0; width:1280px; height:800px; background:#0e1626; display:none; }
+  .overlay.on { display:block; }
+  .bigbtn { background:#f5b53f; color:#0e1626; border:none; border-radius:12px; font-weight:900; cursor:pointer; }
+  /* Rules title (fix5 B1: top-anchors the card, above the mechanic
+     cards): 84px amber = ~12px ink cap @256. */
+  #howtoTitle { position:absolute; left:50%; top:24px; transform:translateX(-50%); font-size:84px; font-weight:900; color:#f5b53f; letter-spacing:3px; line-height:1; z-index:6; }
+  #howto .cards { display:flex; gap:20px; padding:142px 30px 0 30px; }
+  .card { width:610px; height:264px; border:3px solid #2b4470; border-radius:16px; background:#14213a; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; }
+  .tiles { display:flex; gap:12px; }
+  .tile { width:76px; height:76px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:56px; font-weight:900; color:#0e1626; }
+  .tile.v { background:#3bd7bb; } .tile.c { background:#f5b53f; }
+  .tag { font-size:42px; font-weight:900; padding:10px 16px; border-radius:12px; text-align:center; line-height:1.15; white-space:nowrap; }
+  .tag.v { background:#0e3a30; color:#3bd7bb; } .tag.c { background:#4a1408; color:#ff8a80; }
+  #howto .strip { margin-top:24px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+  #howto .goal { font-size:48px; font-weight:900; color:#ffffff; letter-spacing:1px; }
+  #howto .sub { font-size:52px; font-weight:900; letter-spacing:1px; text-align:center; line-height:1.15; }
+  #howto .sub.win { color:#3bd7bb; }
+  #howto .sub.heat { color:#ff8a80; }
+  #play { width:320px; height:92px; font-size:48px; }
+  #win h1 { font-size:56px; font-weight:900; color:#f5b53f; text-align:center; padding-top:18px; letter-spacing:2px; }
+  /* fix8: ONE progress subheader (was two duplicated lines: template
+     badge + layouts-cleared legend). 44px = 6.3px cap @256. */
+  #tplLegend { font-size:44px; font-weight:900; color:#cfe0f5; text-align:center; padding-top:6px; letter-spacing:1px; }
+  #rows { margin-top:10px; }
+  .brow { width:1280px; height:132px; display:flex; align-items:center; padding:0 32px; gap:20px; border-bottom:2px solid #22355a; }
+  .brow .bn { font-size:40px; font-weight:900; color:#9db8dd; width:215px; flex:none; white-space:nowrap; }
+  /* fix9 (B5): the word track is a column — word list on line 1, the
+     score's inputs ("N WORDS · H% HEAT · S SCORCH") on line 2 at
+     44px/900 = 6.3px cap @256 — so each row's points reconcile with
+     the scoring key above SHIFT TOTAL. */
+  .brow .bw { flex:1; display:flex; flex-direction:column; justify-content:center; gap:6px; }
+  .brow .bmeta { font-size:44px; font-weight:900; color:#cfe0f5; white-space:nowrap; line-height:1.05; }
+  .brow .bmeta .scorchTag { color:#ff8a80; }
+  /* fix8: word list at 40px (5.7px cap @256), letter-spacing 0, in a
+     widened track (stars stacked above points) so Board 03's five
+     words fit ONE line; each word+separator is a nowrap unit so a
+     wrap can never orphan a leading middot. */
+  .brow .bwords { font-size:40px; font-weight:900; color:#ffffff; line-height:1.12; letter-spacing:0; }
+  .brow .bwords .wu { white-space:nowrap; }
+  .brow .bp { font-size:44px; font-weight:900; color:#f5b53f; white-space:nowrap; flex:none; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .brow .bp .stars { display:flex; gap:4px; }
+  /* fix8: stars are DRAWN SVG polygons (54px = 10.8px @256), not font
+     glyphs: earned = solid gold fill; unearned = bright hollow
+     outline over a dark slot, so tiers stay distinct at 256. */
+  .st svg { width:54px; height:54px; display:block; }
+  .st.on svg polygon { fill:#ffd24d; stroke:#ffb300; stroke-width:6; }
+  .st.off svg polygon { fill:#16233c; stroke:#d7e6fa; stroke-width:11; }
+  /* fix9 (B5): one-line scoring key above SHIFT TOTAL, stating the
+     engine formula in player words: pts = 1000 + 100 per word saved
+     (6 - words used) - 5 per heat %. 44px = 6.3px cap @256; "=" is
+     the drawn two-bar glyph (fix7), never the font glyph. */
+  #scoreKey { font-size:44px; font-weight:900; color:#cfe0f5; text-align:center; margin-top:14px; white-space:nowrap; }
+  #scoreKey .eq { display:inline-block; position:relative; width:38px; height:40px; margin:0 4px; vertical-align:-7px; color:transparent; }
+  #scoreKey .eq::before, #scoreKey .eq::after { content:''; position:absolute; left:0; right:0; height:11px; background:#cfe0f5; border-radius:2px; }
+  #scoreKey .eq::before { top:2px; }
+  #scoreKey .eq::after { bottom:2px; }
+  #total { font-size:52px; font-weight:900; color:#ffffff; text-align:center; padding:8px 0 4px 0; }
+  #replay { width:360px; height:96px; font-size:44px; line-height:1.05; display:block; margin:8px auto 0 auto; }
+  /* fix10 (B6): banners dock INTO the bottom control strip (dock band
+     y716-800), never over the grid: banner top 726 >= grid bottom 716,
+     so banner∩grid = 0 by construction in every state. Transient
+     toasts (scorch) take the orient+SOLDER region while the word
+     tray stays live; proceed banners (board clear / meltdown / out
+     of words) lock input, so they span the full strip and are
+     themselves the proceed button (drawn triangle + label).
+     42px = 6.0px cap @256 (fix9) so points/numerals read at 256. */
+  #msg { position:absolute; left:528px; top:726px; width:732px; height:64px; display:none; align-items:center; justify-content:center; gap:20px; font-family:inherit; font-size:42px; font-weight:900; border:3px solid; border-radius:12px; z-index:10; padding:0 16px; }
+  #msg.clear { left:20px; width:1240px; }
+  #msg.actionable { cursor:pointer; }
+  #msg .msgText { white-space:nowrap; }
+  #msg .proceed { display:none; align-items:center; gap:12px; white-space:nowrap; }
+  #msg .proceed svg { width:34px; height:38px; flex:none; }
+  #stage.banner-on #orient, #stage.banner-on #solder { visibility:hidden; }
+  #stage.banner-clear #slots { visibility:hidden; }
+</style>
+</head>
+<body>
+<div id="hag-bar" style="position:fixed;top:0;left:0;right:0;height:44px;z-index:9999;background:#0b1020ee;color:#e8ecf8;font:14px/44px system-ui,sans-serif;padding:0 14px;display:flex;gap:16px;align-items:center"><a href="../../index.html" style="color:#ffd166;text-decoration:none;font-weight:700">← HANIF AGENT GAME</a><span style="opacity:.85">FUSEBOX — click a peg, type a word, SOLDER to wire LIVE to GROUND · ≤ 6 words · stay under 100% heat</span></div>
+<style>#stage{top:calc(50% + 22px)!important}</style>
+<div id="stage">
+  <div id="hud">
+    <div id="title">FUSEBOX</div>
+    <div id="pills">
+      <div class="pill"><span class="lab">RELAYS</span><span class="num" id="pRelays">0/3</span></div>
+      <div class="pill wide"><span class="lab">WORDS LEFT</span><span class="num" id="pWords">6</span></div>
+      <div class="pill" id="pillHeat"><span class="lab">HEAT</span><span class="num" id="pHeat">0%</span></div>
+    </div>
+  </div>
+  <div id="zone">
+    <div class="rail" id="railL"><span>LIVE</span></div>
+    <div id="grid"></div>
+    <div class="rail" id="railR"><span>GROUND</span></div>
+  </div>
+  <div id="dock">
+    <div id="slots"></div>
+    <button id="orient">ACROSS <svg class="arrSvg" viewBox="0 0 40 44" aria-hidden="true"><polygon points="2,16 22,16 22,6 40,22 22,38 22,28 2,28" fill="#ffd23e"/></svg></button>
+    <button id="solder" disabled>SOLDER</button>
+  </div>
+  <div id="heatChip" style="display:none"></div>
+  <button id="msg" type="button"><span class="msgText"></span><span class="proceed"></span></button>
+  <div class="overlay" id="howto">
+    <div id="howtoTitle">FUSEBOX</div>
+    <div class="cards">
+      <div class="card">
+        <div class="tiles"><div class="tile v">A</div><div class="tile v">E</div><div class="tile v">I</div><div class="tile v">O</div><div class="tile v">U</div></div>
+        <div class="tag v">VOWELS −5% HEAT EACH</div>
+      </div>
+      <div class="card">
+        <div class="tiles"><div class="tile c">B</div><div class="tile c">K</div><div class="tile c">M</div></div>
+        <div class="tag c">CONSONANTS +10% HEAT<br>EACH · 3 IN A ROW<br>SCORCHES +15%</div>
+      </div>
+    </div>
+    <div class="strip">
+      <div class="goal">CONNECT LIVE TO GROUND · ≤ 6 WORDS</div>
+      <div class="sub win">LIGHT ALL 3 RELAYS TO WIN</div>
+      <div class="sub heat">STAY UNDER 100% HEAT</div>
+      <button class="bigbtn" id="play">PLAY</button>
+    </div>
+  </div>
+  <div class="overlay" id="win">
+    <h1 id="winTitle">SHIFT 01 COMPLETE</h1>
+    <div id="tplLegend">BOARDS CLEARED: 3 / 3 · POOL 6</div>
+    <div id="rows"></div>
+    <div id="scoreKey">SCORE <span class="eq">=</span> 1000 + 100 PER WORD SAVED − 5 PER HEAT %</div>
+    <div id="total"></div>
+    <button class="bigbtn" id="replay">NEXT SHIFT</button>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

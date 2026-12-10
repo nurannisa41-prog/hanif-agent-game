@@ -7,7 +7,7 @@ import { stepGame } from './sim.js';
 import { cheapestRoute } from './galaxy.js';
 import { jumpToSystem, checkStranded } from './flight.js';
 import { sellCargo, buyFuel } from './economy.js';
-import { currentSystem } from './state.js';
+import { currentSystem, raiseBanner } from './state.js';
 import { splineX } from './surface.js';
 import { shortTickerText } from './hud.js';
 
@@ -444,6 +444,39 @@ export function stagePortfolio(state, name) {
       stepGame(state, { ...IDLE, drill: true }, DT);
     }
     ticks(state, 30, IDLE); // banner lit, relic mid-extraction
+  } else if (name === 'approach') {
+    // Genuine late game: four relics banked (the core lane only opens
+    // at 4/4), ship at the core on the final approach, the core survey
+    // held mid-scan — no win state, no modal. The banner is the game's
+    // own core-lane line, re-raised for the freeze.
+    playExpedition(state, 4, 15);
+    ensureData(state, 38);
+    const route = cheapestRoute(state.galaxy, state.ship.systemId, state.galaxy.core.id);
+    const jumps = route ? route.path.length - 1 : 1;
+    walkToDay(state, 19 - jumps, false);
+    travelTo(state, state.galaxy.core.id, false);
+    if (state.ship.fuel < 25) refuelHere(state);
+    state.mode = 'flight';
+    // Anchor clear of the flight bar (bottom-left) and the disc rim:
+    // ship freezes left of the core, above the bar, under the banner.
+    const anchorX = -210;
+    const anchorY = 30;
+    state.ship.x = anchorX;
+    state.ship.y = anchorY;
+    state.ship.vx = 8;
+    state.ship.vy = -4;
+    state.ship.trail = [];
+    for (let i = 0; i < 900 && state.scan.progress < 0.6 && !state.coreCharted && !state.outcome; i++) {
+      let tx = Math.max(-1, Math.min(1, (anchorX - state.ship.x) / 40 - state.ship.vx / 60));
+      let ty = Math.max(-1, Math.min(1, (anchorY - state.ship.y) / 40 - state.ship.vy / 60));
+      if (Math.abs(tx) < 0.15) tx = 0;
+      if (Math.abs(ty) < 0.15) ty = 0;
+      // Thrust pulses keep flame + wake lit through the scan.
+      if (i % 3 === 0) { tx += 0.12; ty -= 0.3; }
+      stepGame(state, { ...IDLE, scan: true, thrustX: tx, thrustY: ty }, DT);
+    }
+    raiseBanner(state, 'CORE LANE OPEN — CHART THE CORE', 30);
+    ticks(state, 8, { ...IDLE, scan: true, thrustX: 0.15, thrustY: -0.5 });
   } else if (name === 'end') {
     playExpedition(state, 4, 15);
     ensureData(state, 38);

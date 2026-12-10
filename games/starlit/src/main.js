@@ -7,8 +7,8 @@ import { VIEW } from './config.js';
 import { hashSeed } from './rng.js';
 import { newExpedition } from './state.js';
 import { stepGame, systemAtPoint } from './sim.js';
-import { drawChart, drawSystem, drawSurface, drawTitle, drawEnd, chartPoint } from './render.js';
-import { drawHud, tickerRect, plateRect, plateLines, keycapRect } from './hud.js';
+import { drawChart, drawSystem, drawSurface, drawTitle, drawEnd, chartPoint, titleRects } from './render.js';
+import { drawHud, tickerRect, plateRect, plateLines, keycapRect, toastInfo } from './hud.js';
 import { createInput, consumePress, consumeClick, thrustVector, driveVector } from './input.js';
 import { stageShot, stagePortfolio, summarize } from './shots.js';
 import * as audio from './audio.js';
@@ -43,12 +43,25 @@ window.__gameState = () => state;
 window.__chartPoint = (id) => chartPoint(state, state.galaxy.systems[id] || state.galaxy.core);
 // Layout evidence for the 256 probe: chart badge/chip rects + HUD plates.
 window.__chartLayout = () => globalThis.__lastChartLayout || null;
-window.__hudRects = () => ({ ticker: tickerRect(state), plate: plateRect(state), plateLines: plateLines(state), keycaps: keycapRect(state.mode) });
+window.__hudRects = () => ({ ticker: tickerRect(state), plate: plateRect(state), plateLines: plateLines(state), keycaps: keycapRect(state.mode), toast: toastInfo(state) });
+// Title chip rects + overlay state for screenshot probes.
+window.__titleRects = () => ({ ...titleRects(), help: !!state.titleHelp });
 
 const input = createInput(canvas);
-canvas.addEventListener('mousedown', () => {
+canvas.addEventListener('mousedown', (e) => {
   audio.ensureAudio();
-  if (state.mode === 'title') startExpedition();
+  if (state.mode !== 'title') return;
+  // Title clicks route by chip: the controls chip toggles the HOW TO
+  // FLY overlay, a click while it is open closes it, anything else
+  // begins the expedition (the CTA chip included).
+  const rect = canvas.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+  const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+  const chip = titleRects().controls;
+  const onControls = chip && x >= chip.x && x <= chip.x + chip.w && y >= chip.y && y <= chip.y + chip.h;
+  if (state.titleHelp) state.titleHelp = false;
+  else if (onControls) state.titleHelp = true;
+  else startExpedition();
 });
 window.addEventListener('keydown', () => audio.ensureAudio());
 
@@ -114,6 +127,12 @@ function frame(now) {
   if (!frozen) {
     if (state.mode === 'title' && (consumePress(input, 'Enter') || consumePress(input, 'Space'))) {
       startExpedition();
+    }
+    if (state.mode === 'title' && consumePress(input, 'KeyC')) {
+      state.titleHelp = !state.titleHelp;
+    }
+    if (state.mode === 'title' && state.titleHelp && consumePress(input, 'Escape')) {
+      state.titleHelp = false;
     }
     if (state.mode === 'end' && consumePress(input, 'KeyR')) {
       restartExpedition();
